@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Pencil, Trash2, Copy } from "lucide-react";
+import { Plus, Pencil, Trash2, Copy, ArrowRightLeft } from "lucide-react";
 import Botao from "@/components/forms/Botao";
 import Modal from "./Modal";
 import ModalConfirmacao from "./ModalConfirmacao";
 import ModalDuplicarAtividade from "./ModalDuplicarAtividade";
+import ModalTransferirInscritos from "./ModalTransferirInscritos";
 import AtividadeForm from "./AtividadeForm";
 import CabecalhoTabela, { LinhaSemResultado } from "./CabecalhoTabela";
 import BotaoExportarTabela from "./BotaoExportarTabela";
@@ -64,6 +65,8 @@ export default function AtividadesPainel({ edicaoId, atividadesIniciais, tiposAt
   const [confirmandoId, setConfirmandoId] = useState(null);
   const [duplicandoAtividade, setDuplicandoAtividade] = useState(null);
   const [duplicataCriada, setDuplicataCriada] = useState(null);
+  // { atividade, excluirOrigem } — inscritos indo para outra atividade.
+  const [transferindo, setTransferindo] = useState(null);
   const tabela = useTabela(atividades, COLUNAS);
 
   function abrirCriacao() {
@@ -107,7 +110,35 @@ export default function AtividadesPainel({ edicaoId, atividadesIniciais, tiposAt
     router.refresh();
   }
 
+  function totalInscritos(atividade) {
+    return (atividade?.inscritos?.confirmadas ?? 0) + (atividade?.inscritos?.listaEspera ?? 0);
+  }
+
+  // Concluída a transferência (que já excluiu a origem, se foi o caso), a
+  // lista local é refeita pelo servidor: contagens de inscritos mudaram.
+  async function aoTransferir(resultado) {
+    const { atividade } = transferindo;
+    setTransferindo(null);
+    if (resultado.origemExcluida) setAtividades((atual) => atual.filter((item) => item.id !== atividade.id));
+    try {
+      const { atividades: atualizadas } = await apiClient.get(`/edicoes/${edicaoId}/atividades`);
+      setAtividades(atualizadas);
+    } catch {
+      // mantém a lista local; o refresh abaixo recarrega o servidor
+    }
+    router.refresh();
+  }
+
   async function excluirAtividade(id) {
+    // Com inscritos, a exclusão passa pela transferência para outra atividade.
+    const alvo = atividades.find((item) => item.id === id);
+    if (totalInscritos(alvo) > 0) {
+      setConfirmandoId(null);
+      fecharModal();
+      setTransferindo({ atividade: alvo, excluirOrigem: true });
+      return;
+    }
+
     setProcessandoId(id);
 
     try {
@@ -190,6 +221,17 @@ export default function AtividadesPainel({ edicaoId, atividadesIniciais, tiposAt
                       >
                         <Copy size={16} strokeWidth={1.5} aria-hidden="true" />
                       </button>
+                      {atividade.exigeInscricao && totalInscritos(atividade) > 0 && (
+                        <button
+                          type="button"
+                          className={styles.botaoIcone}
+                          aria-label={`Transferir inscritos de ${atividade.nome}`}
+                          title="Transferir inscritos"
+                          onClick={() => setTransferindo({ atividade, excluirOrigem: false })}
+                        >
+                          <ArrowRightLeft size={16} strokeWidth={1.5} aria-hidden="true" />
+                        </button>
+                      )}
                       <button
                         type="button"
                         className={`${styles.botaoIcone} ${styles.botaoIconePerigo}`}
@@ -231,6 +273,17 @@ export default function AtividadesPainel({ edicaoId, atividadesIniciais, tiposAt
           confirmando={processandoId === confirmandoId}
           onConfirmar={() => excluirAtividade(confirmandoId)}
           onCancelar={() => setConfirmandoId(null)}
+        />
+      )}
+
+      {transferindo && (
+        <ModalTransferirInscritos
+          edicaoId={edicaoId}
+          atividade={transferindo.atividade}
+          atividades={atividades}
+          excluirOrigem={transferindo.excluirOrigem}
+          onCancelar={() => setTransferindo(null)}
+          onConcluir={aoTransferir}
         />
       )}
 

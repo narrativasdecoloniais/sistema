@@ -97,4 +97,21 @@ const atividadeHorarioSchema = z
     path: ["fimAtividade"],
   });
 
-module.exports = { atividadeSchema, atividadeHorarioSchema };
+const transferirInscritosPreviaSchema = z.object({
+  destinoId: z.string().uuid("Selecione a atividade de destino"),
+});
+
+const transferirInscritosSchema = transferirInscritosPreviaSchema.extend({
+  // Obrigatório só quando os confirmados passam das vagas do destino (o
+  // serviço valida); a prévia diz se é o caso.
+  ignorarLimite: z.boolean().optional(),
+  avisarPorEmail: z.boolean().default(true),
+  excluirOrigem: z.boolean().default(false),
+});
+
+module.exports = {
+  atividadeSchema,
+  atividadeHorarioSchema,
+  transferirInscritosPreviaSchema,
+  transferirInscritosSchema,
+};

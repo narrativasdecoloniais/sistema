@@ -283,22 +283,29 @@ async function duplicarAtividade(edicaoId, original, { inicioAtividade, fimAtivi
   });
 }
 
-async function excluirAtividade(id) {
-  const totalInscricoes = await prisma.inscricaoAtividade.count({ where: { atividadeId: id } });
-  if (totalInscricoes > 0) {
-    throw new ErroHttp(409, "Não é possível excluir uma atividade com inscrições.");
+// `ignorarInscricoes`: a transferência de inscritos já moveu (ou removeu) todas
+// as inscrições dentro da mesma transação, então a checagem não se aplica.
+async function validarExclusao(db, id, { ignorarInscricoes = false } = {}) {
+  if (!ignorarInscricoes) {
+    const totalInscricoes = await db.inscricaoAtividade.count({ where: { atividadeId: id } });
+    if (totalInscricoes > 0) {
+      throw new ErroHttp(409, "Não é possível excluir uma atividade com inscrições.");
+    }
   }
 
-  const totalTrabalhos = await prisma.submissao.count({ where: { atividadeApresentacaoId: id } });
+  const totalTrabalhos = await db.submissao.count({ where: { atividadeApresentacaoId: id } });
   if (totalTrabalhos > 0) {
     throw new ErroHttp(409, "Não é possível excluir uma atividade com trabalhos vinculados à apresentação.");
   }
 
-  const atividade = await prisma.atividade.findUnique({ where: { id }, select: { areaSubmissaoId: true } });
+  const atividade = await db.atividade.findUnique({ where: { id }, select: { areaSubmissaoId: true } });
   if (atividade?.areaSubmissaoId) {
     throw new ErroHttp(409, "Não é possível excluir uma atividade vinculada a uma área temática de submissão.");
   }
+}
 
+async function excluirAtividade(id) {
+  await validarExclusao(prisma, id);
   await prisma.atividade.delete({ where: { id } });
 }
 
@@ -312,5 +319,6 @@ module.exports = {
   atualizarAtividade,
   atualizarHorario,
   duplicarAtividade,
+  validarExclusao,
   excluirAtividade,
 };

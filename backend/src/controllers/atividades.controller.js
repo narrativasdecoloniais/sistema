@@ -1,6 +1,12 @@
 const asyncHandler = require("../utils/asyncHandler");
 const ErroHttp = require("../utils/erroHttp");
-const { atividadeSchema, atividadeHorarioSchema } = require("../validators/atividades.validators");
+const {
+  atividadeSchema,
+  atividadeHorarioSchema,
+  transferirInscritosPreviaSchema,
+  transferirInscritosSchema,
+} = require("../validators/atividades.validators");
+const transferenciaInscritosService = require("../services/transferenciaInscritos.service");
 const atividadesService = require("../services/atividades.service");
 const edicoesService = require("../services/edicoes.service");
 const tiposAtividadeService = require("../services/tiposAtividade.service");
@@ -83,4 +89,43 @@ const duplicar = asyncHandler(async (req, res) => {
   return res.status(201).json({ atividade });
 });
 
-module.exports = { listar, buscarPorId, criar, atualizar, atualizarHorario, duplicar, excluir };
+const previaTransferirInscritos = asyncHandler(async (req, res) => {
+  await garantirEdicao(req.params.edicaoId);
+  const { destinoId } = transferirInscritosPreviaSchema.parse(req.body);
+  const previa = await transferenciaInscritosService.previa(req.params.edicaoId, req.params.id, destinoId);
+  return res.json({ previa });
+});
+
+const transferirInscritos = asyncHandler(async (req, res) => {
+  await garantirEdicao(req.params.edicaoId);
+  const { destinoId, ...opcoes } = transferirInscritosSchema.parse(req.body);
+  if (opcoes.excluirOrigem) {
+    // A rota também libera quem só tem "Inscrições em atividades"; excluir a
+    // atividade continua exigindo a permissão de Atividades/Programação.
+    const { papeis = [], acessoCompleto, secoesPermitidas = [] } = req.usuario || {};
+    const podeExcluir =
+      papeis.includes("ADMIN") ||
+      (papeis.includes("ORGANIZADOR") &&
+        (acessoCompleto || ["ATIVIDADES", "PROGRAMACAO"].some((secao) => secoesPermitidas.includes(secao))));
+    if (!podeExcluir) throw new ErroHttp(403, "Você não tem permissão para excluir atividades.");
+  }
+  const resultado = await transferenciaInscritosService.transferir(
+    req.params.edicaoId,
+    req.params.id,
+    destinoId,
+    opcoes
+  );
+  return res.json({ resultado });
+});
+
+module.exports = {
+  listar,
+  buscarPorId,
+  criar,
+  atualizar,
+  atualizarHorario,
+  duplicar,
+  excluir,
+  previaTransferirInscritos,
+  transferirInscritos,
+};

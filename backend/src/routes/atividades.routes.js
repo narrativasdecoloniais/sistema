@@ -10,6 +10,18 @@ router.post("/", autorizarSecao("ATIVIDADES", "PROGRAMACAO"), atividadesControll
 router.patch("/:id", autorizarSecao("ATIVIDADES", "PROGRAMACAO"), atividadesController.atualizar);
 router.patch("/:id/horario", autorizarSecao("ATIVIDADES", "PROGRAMACAO"), atividadesController.atualizarHorario);
 router.post("/:id/duplicar", autorizarSecao("ATIVIDADES", "PROGRAMACAO"), atividadesController.duplicar);
+// Mover inscritos mexe nas inscrições, então vale também para quem só tem essa
+// seção; excluir a origem junto continua exigindo ATIVIDADES/PROGRAMACAO.
+router.post(
+  "/:id/transferir-inscritos/previa",
+  autorizarSecao("ATIVIDADES", "PROGRAMACAO", "INSCRICOES_ATIVIDADES"),
+  atividadesController.previaTransferirInscritos
+);
+router.post(
+  "/:id/transferir-inscritos",
+  autorizarSecao("ATIVIDADES", "PROGRAMACAO", "INSCRICOES_ATIVIDADES"),
+  atividadesController.transferirInscritos
+);
 router.delete("/:id", autorizarSecao("ATIVIDADES", "PROGRAMACAO"), atividadesController.excluir);
 
 module.exports = router;

@@ -520,4 +520,5 @@ module.exports = {
   layoutEmailPublico,
   botaoEmail,
   avisoFinalEmail,
+  formatarPeriodoAtividade,
 };
