@@ -27,6 +27,8 @@ const path = require("path");
 const os = require("os");
 const XLSX = require("xlsx");
 const { PDFParse } = require("pdf-parse");
+const mammoth = require("mammoth");
+const { execFileSync } = require("child_process");
 const { JSDOM } = require("jsdom");
 const Anthropic = require("@anthropic-ai/sdk");
 const prisma = require("../config/prisma");
@@ -163,6 +165,22 @@ function localizarMarcador(blocos, regex) {
   return null;
 }
 
+// Word: .doc (antigo) é convertido para .docx com o textutil do macOS numa
+// pasta temporária (o arquivo original não é tocado). Imagens são descartadas,
+// como no PDF — o aviso diz quantas havia, para completar à mão se importar.
+async function extrairTextoWord(caminho) {
+  let docx = caminho;
+  if (path.extname(caminho).toLowerCase() === ".doc") {
+    const pasta = fs.mkdtempSync(path.join(os.tmpdir(), "even3-doc-"));
+    docx = path.join(pasta, `${path.basename(caminho, path.extname(caminho))}.docx`);
+    execFileSync("textutil", ["-convert", "docx", "-output", docx, caminho]);
+  }
+  const { value: html } = await mammoth.convertToHtml({ path: docx });
+  const imagens = (html.match(/<img\b/g) || []).length;
+  if (imagens > 0) console.log(`  [aviso] ${imagens} imagem(ns) do documento NÃO foram migradas (só o texto).`);
+  return html.replace(/<img\b[^>]*>/g, "");
+}
+
 function separarResumoEReferencia(html) {
   const dom = new JSDOM(`<body>${html}</body>`);
   const blocos = Array.from(dom.window.document.body.children);
@@ -268,11 +286,14 @@ async function main() {
   const pastaDownloads = path.join(args.cache, "downloads");
   const arquivo = fs.readdirSync(pastaDownloads).find((nome) => nome.split(".")[0] === args.numero);
   if (!arquivo) throw new Error(`Arquivo ${args.numero}.* não encontrado em ${pastaDownloads}.`);
-  if (path.extname(arquivo).toLowerCase() !== ".pdf") throw new Error(`Só PDF é suportado aqui (veio ${arquivo}).`);
+  const extensao = path.extname(arquivo).toLowerCase();
+  if (![".pdf", ".doc", ".docx"].includes(extensao)) throw new Error(`Só PDF, DOC e DOCX são suportados aqui (veio ${arquivo}).`);
 
   console.log(`Extraindo texto de ${arquivo} (sem imagens)...`);
   const { resumo: resumoBruto, referencia: referenciaBruta } = separarResumoEReferencia(
-    await extrairTextoPdf(path.join(pastaDownloads, arquivo))
+    extensao === ".pdf"
+      ? await extrairTextoPdf(path.join(pastaDownloads, arquivo))
+      : await extrairTextoWord(path.join(pastaDownloads, arquivo))
   );
   const resumo = sanitizarResumoSubmissao(resumoBruto);
   const referencia = sanitizarReferenciaBibliografica(referenciaBruta);
