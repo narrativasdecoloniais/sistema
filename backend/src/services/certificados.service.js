@@ -34,12 +34,16 @@ const escaparHtml = require("../utils/escaparHtml");
 // PDF na área dele. Cada certificado tem um código público validado em
 // /validar-certificado/<codigo> (QR code impresso no PDF).
 //
-// A carta de aceite (CARTA_ACEITE) usa a mesma estrutura, com três
-// diferenças: é A4 retrato, é liberada sozinha com a divulgação do resultado
-// (TIPOS_LIBERADOS_COM_RESULTADO) e é baixada pelo autor principal em Minhas
-// submissões, não em Meus certificados (pdfCartaAceite). Tem tela própria em
-// Submissões › Carta de aceite (listarCartasAceite, seção
-// SUBMISSOES_RESULTADO) e fica fora da tela de Certificados
+// A carta de aceite (CARTA_ACEITE) e a declaração de monitoria
+// (DECLARACAO_MONITORIA) usam a mesma estrutura, com três diferenças: são A4
+// retrato, são liberadas sozinhas por um marco da própria edição
+// (CAMPO_LIBERACAO_POR_TIPO, sem o botão Liberar) e são baixadas na tela de
+// quem recebe — a carta pelo autor principal em Minhas submissões
+// (pdfCartaAceite), a declaração pelo próprio monitor em Monitoria
+// (pdfDeclaracaoMonitoria) —, não em Meus certificados. Cada uma tem tela
+// própria no admin (listarCartasAceite em Submissões › Carta de aceite, seção
+// SUBMISSOES_RESULTADO; listarDeclaracoesMonitoria na aba Declaração da
+// Monitoria, seção MONITORIA) e fica fora da tela de Certificados
 // (TIPOS_TELA_CERTIFICADOS).
 
 const TIPOS = [
@@ -51,11 +55,26 @@ const TIPOS = [
   "ATUACAO_ATIVIDADE",
   "EQUIPE_EVENTO",
   "CARTA_ACEITE",
+  "DECLARACAO_MONITORIA",
 ];
 
-// Liberados pela divulgação do resultado da edição, não pelo botão Liberar.
-const TIPOS_LIBERADOS_COM_RESULTADO = ["CARTA_ACEITE"];
-const liberadoComResultado = (tipo) => TIPOS_LIBERADOS_COM_RESULTADO.includes(tipo);
+// Liberados por um marco da própria edição, não pelo botão Liberar: a carta
+// de aceite pela divulgação do resultado das submissões, a declaração de
+// monitoria pela divulgação do resultado da monitoria.
+const CAMPO_LIBERACAO_POR_TIPO = {
+  CARTA_ACEITE: "resultadoDivulgadoEm",
+  DECLARACAO_MONITORIA: "resultadoMonitoriaDivulgadoEm",
+};
+const TIPOS_LIBERADOS_COM_RESULTADO = Object.keys(CAMPO_LIBERACAO_POR_TIPO);
+const liberadoComResultado = (tipo) => Object.hasOwn(CAMPO_LIBERACAO_POR_TIPO, tipo);
+// Quando o tipo foi liberado nessa edição (null = ainda não).
+const marcoLiberacao = (edicao, tipo) => edicao[CAMPO_LIBERACAO_POR_TIPO[tipo]] ?? null;
+// Mensagem de 409 de quem depende desse marco.
+const MARCO_PENDENTE = {
+  CARTA_ACEITE: "As cartas de aceite só ficam disponíveis depois da divulgação do resultado.",
+  DECLARACAO_MONITORIA:
+    "As declarações de monitoria só ficam disponíveis depois da divulgação do resultado da monitoria.",
+};
 // Os que aparecem na tela de Certificados.
 const TIPOS_TELA_CERTIFICADOS = TIPOS.filter((tipo) => !liberadoComResultado(tipo));
 
@@ -68,6 +87,7 @@ const ROTULOS_TIPO = {
   ATUACAO_ATIVIDADE: "Atuação em atividade",
   EQUIPE_EVENTO: "Equipe do evento",
   CARTA_ACEITE: "Carta de aceite",
+  DECLARACAO_MONITORIA: "Declaração de monitoria",
 };
 
 const TEXTOS_PADRAO = {
@@ -85,23 +105,29 @@ const TEXTOS_PADRAO = {
     "<p>Certificamos que <strong>{{nome}}</strong> atuou como {{funcao}} na atividade <em>{{atividade}}</em>, realizada {{dataAtividade}}, no {{edicao}}, com carga horária de {{cargaHoraria}} horas.</p>",
   EQUIPE_EVENTO:
     "<p>Certificamos que <strong>{{nome}}</strong> integrou a {{funcao}} do {{edicao}}, realizado {{periodoEvento}}, com carga horária de {{cargaHoraria}} horas.</p>",
+  DECLARACAO_MONITORIA:
+    "<p><strong>DECLARAÇÃO</strong></p><p></p><p>Declaramos que <strong>{{nome}}</strong>, documento {{documento}}, foi selecionado(a) para atuar como monitor(a) voluntário(a) do {{edicao}}, que será realizado {{periodoEvento}}, em {{local}}.</p><p>A seleção foi divulgada em {{dataResultado}}. Esta declaração é emitida a pedido da pessoa interessada, para apresentação onde for necessário.</p><p></p><p>{{cidade}}, {{dataEmissao}}.</p><p></p><p>Comissão Organizadora<br>{{edicao}}</p>",
   CARTA_ACEITE:
     "<p><strong>CARTA DE ACEITE</strong></p><p></p><p>{{cidade}}, {{dataResultado}}.</p><p></p><p>Prezado(a) <strong>{{nome}}</strong>,</p><p>A Comissão Organizadora do {{edicao}} tem a satisfação de informar que o trabalho <strong><em>{{titulo}}</em></strong>, de autoria de {{autores}}, submetido na modalidade {{modalidade}}, área temática {{area}}, foi <strong>aceito</strong> para apresentação no evento, que será realizado {{periodoEvento}}, em {{local}}.</p><p>Agradecemos a sua contribuição e contamos com a sua presença.</p><p></p><p>Atenciosamente,</p><p>Comissão Organizadora<br>{{edicao}}</p>",
 };
 
-// Layout padrão da carta (A4 retrato, texto corrido de cima para baixo).
+// Layout padrão da carta e da declaração (A4 retrato, texto corrido de cima
+// para baixo).
+const LAYOUT_RETRATO = {
+  margemSuperior: 45,
+  margemInferior: 50,
+  margemEsquerda: 25,
+  margemDireita: 25,
+  alinhamento: "JUSTIFICADO",
+  alinhamentoVertical: "TOPO",
+  tamanhoFonte: 12,
+  entrelinha: 1.5,
+  tamanhoQr: 20,
+};
+
 const LAYOUT_PADRAO_TIPO = {
-  CARTA_ACEITE: {
-    margemSuperior: 45,
-    margemInferior: 50,
-    margemEsquerda: 25,
-    margemDireita: 25,
-    alinhamento: "JUSTIFICADO",
-    alinhamentoVertical: "TOPO",
-    tamanhoFonte: 12,
-    entrelinha: 1.5,
-    tamanhoQr: 20,
-  },
+  CARTA_ACEITE: LAYOUT_RETRATO,
+  DECLARACAO_MONITORIA: LAYOUT_RETRATO,
 };
 
 const CAMPOS_LAYOUT = [
@@ -156,9 +182,9 @@ function projetarModelo(modelo) {
   return { ...resto, salvo: Boolean(modelo.id) };
 }
 
-// Nos tipos liberados com o resultado, liberadoEm é o da divulgação.
+// Nos tipos liberados por um marco da edição, liberadoEm é o do marco.
 function comLiberacaoDaEdicao(modelo, edicao) {
-  return liberadoComResultado(modelo.tipo) ? { ...modelo, liberadoEm: edicao.resultadoDivulgadoEm ?? null } : modelo;
+  return liberadoComResultado(modelo.tipo) ? { ...modelo, liberadoEm: marcoLiberacao(edicao, modelo.tipo) } : modelo;
 }
 
 // ---------------------------------------------------------------------------
@@ -312,7 +338,9 @@ function valoresExemplo(edicao, tipo, modelo) {
     areas: "Educação e relações étnico-raciais",
     funcoes: "Credenciamento e Apoio às atividades",
     funcao: tipo === "EQUIPE_EVENTO" ? "Comissão Organizadora" : "Mediadora",
-    dataResultado: formatarDataLongaBrasilia(edicao.resultadoDivulgadoEm || new Date()),
+    dataResultado: formatarDataLongaBrasilia(
+      (liberadoComResultado(tipo) ? marcoLiberacao(edicao, tipo) : edicao.resultadoDivulgadoEm) || new Date()
+    ),
   };
 }
 
@@ -546,7 +574,12 @@ async function previa(edicaoId, tipo, corpo) {
 async function definirLiberacao(edicaoId, tipo, liberado) {
   exigirTipo(tipo);
   if (liberadoComResultado(tipo)) {
-    throw new ErroHttp(409, "A carta de aceite é liberada automaticamente com a divulgação do resultado.");
+    throw new ErroHttp(
+      409,
+      tipo === "CARTA_ACEITE"
+        ? "A carta de aceite é liberada automaticamente com a divulgação do resultado."
+        : "A declaração de monitoria é liberada automaticamente com a divulgação do resultado da monitoria."
+    );
   }
   await buscarEdicao(edicaoId);
   const modelo = await prisma.modeloCertificado.findUnique({ where: { edicaoId_tipo: { edicaoId, tipo } } });
@@ -568,8 +601,8 @@ async function definirLiberacao(edicaoId, tipo, liberado) {
 async function gerar(edicaoId, tipo) {
   exigirTipo(tipo);
   const edicao = await buscarEdicao(edicaoId);
-  if (liberadoComResultado(tipo) && !edicao.resultadoDivulgadoEm) {
-    throw new ErroHttp(409, "As cartas de aceite só são geradas depois da divulgação do resultado.");
+  if (liberadoComResultado(tipo) && !marcoLiberacao(edicao, tipo)) {
+    throw new ErroHttp(409, MARCO_PENDENTE[tipo]);
   }
   const elegiveis = await listarElegiveis(prisma, edicao, tipo);
   return prisma.$transaction((tx) => aplicarElegiveis(tx, edicaoId, tipo, elegiveis), { timeout: 60000 });
@@ -623,23 +656,28 @@ async function aplicarElegiveis(tx, edicaoId, tipo, elegiveis) {
   return { criados: novos.length, atualizados };
 }
 
-// Cartas de aceite da edição (ou de um trabalho) em dia com a regra:
-// chamada depois da divulgação do resultado e de cada correção concluída,
-// pra organização já ver/enviar as cartas sem clicar em Gerar. Em segundo
-// plano e sem derrubar quem chamou — o download pelo autor (pdfCartaAceite)
-// também cria a carta que faltar.
-function sincronizarCartasAceite(edicaoId, opcoes) {
-  sincronizarCartasAceiteAgora(edicaoId, opcoes).catch((erro) => {
-    console.error(`[certificados] Falha ao sincronizar as cartas de aceite da edição ${edicaoId}:`, erro.message);
+// Documentos liberados por marco da edição em dia com a regra: as cartas de
+// aceite depois da divulgação do resultado e de cada correção concluída, as
+// declarações de monitoria depois da divulgação do resultado da monitoria e
+// de cada mudança de situação — pra organização já ver os documentos sem
+// clicar em Gerar. Em segundo plano e sem derrubar quem chamou; o download
+// por quem recebe (pdfCartaAceite/pdfDeclaracaoMonitoria) também cria o que
+// faltar.
+function sincronizarComResultado(edicaoId, tipo, opcoes) {
+  sincronizarComResultadoAgora(edicaoId, tipo, opcoes).catch((erro) => {
+    console.error(`[certificados] Falha ao sincronizar ${tipo} da edição ${edicaoId}:`, erro.message);
   });
 }
 
-async function sincronizarCartasAceiteAgora(edicaoId, { submissaoId } = {}) {
+async function sincronizarComResultadoAgora(edicaoId, tipo, opcoes = {}) {
   const edicao = await buscarEdicao(edicaoId);
-  if (!edicao.resultadoDivulgadoEm) return;
-  const elegiveis = await listarElegiveis(prisma, edicao, "CARTA_ACEITE", { submissaoId });
-  await prisma.$transaction((tx) => aplicarElegiveis(tx, edicaoId, "CARTA_ACEITE", elegiveis), { timeout: 60000 });
+  if (!marcoLiberacao(edicao, tipo)) return;
+  const elegiveis = await listarElegiveis(prisma, edicao, tipo, opcoes);
+  await prisma.$transaction((tx) => aplicarElegiveis(tx, edicaoId, tipo, elegiveis), { timeout: 60000 });
 }
+
+const sincronizarCartasAceite = (edicaoId, opcoes) => sincronizarComResultado(edicaoId, "CARTA_ACEITE", opcoes);
+const sincronizarDeclaracoesMonitoria = (edicaoId) => sincronizarComResultado(edicaoId, "DECLARACAO_MONITORIA");
 
 async function incluirManual(edicaoId, { tipo, usuarioId, atividadeId }) {
   const edicao = await buscarEdicao(edicaoId);
@@ -731,6 +769,11 @@ async function revogarEmLote(edicaoId, ids, motivo, tipos = TIPOS_TELA_CERTIFICA
 // PDF
 // ---------------------------------------------------------------------------
 
+const PREFIXO_ARQUIVO = {
+  CARTA_ACEITE: "carta-de-aceite",
+  DECLARACAO_MONITORIA: "declaracao-de-monitoria",
+};
+
 async function montarPdf(certificado, modelo) {
   const valores = valoresDoCertificado(certificado, modelo);
   const buffer = await gerarPdfCertificado({
@@ -742,10 +785,12 @@ async function montarPdf(certificado, modelo) {
     titulo:
       certificado.tipo === "CARTA_ACEITE"
         ? `Carta de aceite — ${valores.titulo || ""}`
-        : `Certificado — ${ROTULOS_TIPO[certificado.tipo]} — ${valores.nome || ""}`,
+        : certificado.tipo === "DECLARACAO_MONITORIA"
+          ? `Declaração de monitoria — ${valores.nome || ""}`
+          : `Certificado — ${ROTULOS_TIPO[certificado.tipo]} — ${valores.nome || ""}`,
     pagina: paginaCertificado(certificado.tipo),
   });
-  const prefixo = certificado.tipo === "CARTA_ACEITE" ? "carta-de-aceite" : "certificado";
+  const prefixo = PREFIXO_ARQUIVO[certificado.tipo] || "certificado";
   return { buffer, nomeArquivo: `${prefixo}-${valores.codigo}.pdf` };
 }
 
@@ -775,10 +820,10 @@ function filtroDoUsuario(usuarioId) {
 }
 
 // Modelos liberados por edição/tipo ("<edicaoId>:<tipo>"). Os tipos liberados
-// com o resultado entram quando a edição já divulgou, salvos ou não (aí vale
-// o modelo padrão).
+// por um marco da edição entram quando o marco já aconteceu, com modelo
+// salvo ou não (aí vale o modelo padrão).
 async function modelosLiberados(edicaoIds) {
-  const [modelos, divulgadas] = await Promise.all([
+  const [modelos, edicoes] = await Promise.all([
     prisma.modeloCertificado.findMany({
       where: {
         edicaoId: { in: edicaoIds },
@@ -786,15 +831,16 @@ async function modelosLiberados(edicaoIds) {
       },
     }),
     prisma.edicao.findMany({
-      where: { id: { in: edicaoIds }, resultadoDivulgadoEm: { not: null } },
-      select: { id: true, resultadoDivulgadoEm: true },
+      where: { id: { in: edicaoIds } },
+      select: { id: true, resultadoDivulgadoEm: true, resultadoMonitoriaDivulgadoEm: true },
     }),
   ]);
   const mapa = new Map(
     modelos.filter((m) => !liberadoComResultado(m.tipo)).map((m) => [`${m.edicaoId}:${m.tipo}`, m])
   );
-  for (const edicao of divulgadas) {
+  for (const edicao of edicoes) {
     for (const tipo of TIPOS_LIBERADOS_COM_RESULTADO) {
+      if (!marcoLiberacao(edicao, tipo)) continue;
       const salvo = modelos.find((m) => m.edicaoId === edicao.id && m.tipo === tipo);
       mapa.set(`${edicao.id}:${tipo}`, comLiberacaoDaEdicao(salvo || { ...modeloPadrao(tipo), edicaoId: edicao.id }, edicao));
     }
@@ -869,6 +915,36 @@ async function pdfCartaAceite(usuarioId, submissaoId) {
     throw new ErroHttp(409, "A carta de aceite deste trabalho foi revogada pela organização. Fale com a organização do evento.");
   }
   const modelo = (await modelosLiberados([edicao.id])).get(`${edicao.id}:CARTA_ACEITE`);
+  return montarPdf(certificado, modelo);
+}
+
+// Declaração de monitoria, baixada pelo próprio monitor na tela de Monitoria
+// da área do participante. A regra (situação SELECIONADO + resultado da
+// monitoria divulgado) é conferida na hora; a declaração (código) é criada se
+// ainda não existir e o snapshot atualizado (nome, atividades escolhidas…).
+async function pdfDeclaracaoMonitoria(usuarioId, edicaoId) {
+  const edicao = await buscarEdicao(edicaoId);
+  const [item] = await listarElegiveis(prisma, edicao, "DECLARACAO_MONITORIA", { usuarioId });
+  if (!item) throw new ErroHttp(409, "A declaração de monitoria ainda não está disponível.");
+
+  try {
+    await prisma.$transaction((tx) => aplicarElegiveis(tx, edicao.id, "DECLARACAO_MONITORIA", [item]));
+  } catch (erro) {
+    // Dois downloads ao mesmo tempo: o outro criou a declaração primeiro.
+    if (erro.code !== "P2002") throw erro;
+  }
+  const certificado = await prisma.certificado.findUnique({
+    where: {
+      edicaoId_tipo_chave: { edicaoId: edicao.id, tipo: "DECLARACAO_MONITORIA", chave: chaveUsuario(usuarioId) },
+    },
+  });
+  if (certificado.revogadoEm) {
+    throw new ErroHttp(
+      409,
+      "A sua declaração de monitoria foi revogada pela organização. Fale com a Coordenação de Monitoria."
+    );
+  }
+  const modelo = (await modelosLiberados([edicao.id])).get(`${edicao.id}:DECLARACAO_MONITORIA`);
   return montarPdf(certificado, modelo);
 }
 
@@ -1008,8 +1084,67 @@ async function salvarCriterioCartaAceite(edicaoId, { decisoes, exigirCorrecaoCon
     data: { cartaAceiteDecisoes: decisoes, cartaAceiteExigirCorrecao: exigirCorrecaoConcluida },
     select: { cartaAceiteDecisoes: true, cartaAceiteExigirCorrecao: true },
   });
-  await sincronizarCartasAceiteAgora(edicaoId);
+  await sincronizarComResultadoAgora(edicaoId, "CARTA_ACEITE");
   return criterioCartaDe(edicao);
+}
+
+// ---------------------------------------------------------------------------
+// Declaração de monitoria — aba Declaração da tela de Monitoria
+// ---------------------------------------------------------------------------
+
+const TIPOS_DECLARACAO_MONITORIA = ["DECLARACAO_MONITORIA"];
+
+// Modelo, resumo e declarações emitidas da edição. Revogar/restaurar/PDF
+// usam as funções gerais com tipos = TIPOS_DECLARACAO_MONITORIA. Não há
+// envio por e-mail: a declaração é um documento que a pessoa pede e baixa.
+async function listarDeclaracoesMonitoria(edicaoId) {
+  const edicao = await buscarEdicao(edicaoId);
+  const [modeloSalvo, elegiveis, declaracoes] = await Promise.all([
+    modeloDoTipo(edicaoId, "DECLARACAO_MONITORIA"),
+    listarElegiveis(prisma, edicao, "DECLARACAO_MONITORIA"),
+    prisma.certificado.findMany({
+      where: { edicaoId, tipo: "DECLARACAO_MONITORIA" },
+      select: {
+        id: true,
+        chave: true,
+        codigo: true,
+        dados: true,
+        revogadoEm: true,
+        motivoRevogacao: true,
+        emitidoEm: true,
+        ...SELECT_DESTINO,
+      },
+      orderBy: { emitidoEm: "desc" },
+    }),
+  ]);
+  const modelo = comLiberacaoDaEdicao(modeloSalvo, edicao);
+  const chavesElegiveis = new Set(elegiveis.map((item) => item.chave));
+  const chavesEmitidas = new Set(declaracoes.map((c) => c.chave));
+  const validas = declaracoes.filter((c) => !c.revogadoEm);
+
+  return {
+    divulgadoEm: edicao.resultadoMonitoriaDivulgadoEm,
+    modelo: projetarModelo(modelo),
+    marcadores: MARCADORES_POR_TIPO.DECLARACAO_MONITORIA,
+    exemplo: valoresExemplo(edicao, "DECLARACAO_MONITORIA", modelo),
+    resumo: {
+      elegiveis: chavesElegiveis.size,
+      novas: [...chavesElegiveis].filter((chave) => !chavesEmitidas.has(chave)).length,
+      emitidas: validas.length,
+      revogadas: declaracoes.length - validas.length,
+    },
+    declaracoes: declaracoes.map((c) => ({
+      id: c.id,
+      codigo: formatarCodigo(c.codigo),
+      nome: c.dados?.nome || "",
+      email: emailDestino(c),
+      funcoes: c.dados?.funcoes || "",
+      revogadoEm: c.revogadoEm,
+      motivoRevogacao: c.motivoRevogacao,
+      emitidoEm: c.emitidoEm,
+      foraDaRegra: !c.revogadoEm && !chavesElegiveis.has(c.chave),
+    })),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -1164,7 +1299,7 @@ async function solicitarEnvioEmail(edicaoId, { tipos = TIPOS_TELA_CERTIFICADOS, 
     throw new ErroHttp(
       409,
       tipos.every(liberadoComResultado)
-        ? "As cartas de aceite só ficam disponíveis depois da divulgação do resultado."
+        ? MARCO_PENDENTE[tipos[0]]
         : "Nenhum tipo de certificado está liberado. Libere o tipo antes de enviar por e-mail."
     );
   }
@@ -1276,7 +1411,9 @@ module.exports = {
   previa,
   TIPOS_TELA_CERTIFICADOS,
   TIPOS_CARTA,
+  TIPOS_DECLARACAO_MONITORIA,
   listarCartasAceite,
+  listarDeclaracoesMonitoria,
   salvarCriterioCartaAceite,
   definirLiberacao,
   gerar,
@@ -1288,7 +1425,9 @@ module.exports = {
   listarDoParticipante,
   pdfDoParticipante,
   pdfCartaAceite,
+  pdfDeclaracaoMonitoria,
   sincronizarCartasAceite,
+  sincronizarDeclaracoesMonitoria,
   validar,
   pdfPublico,
   salvarMembroEquipe,

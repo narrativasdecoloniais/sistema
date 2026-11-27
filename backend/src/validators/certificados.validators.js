@@ -13,10 +13,17 @@ const TIPOS_CERTIFICADO = [
   "ATUACAO_ATIVIDADE",
   "EQUIPE_EVENTO",
   "CARTA_ACEITE",
+  "DECLARACAO_MONITORIA",
 ];
 
 // Saem só pela regra/lista própria, sem inclusão manual por conta.
-const TIPOS_SEM_INCLUSAO_MANUAL = ["APRESENTACAO_TRABALHO", "ATUACAO_ATIVIDADE", "EQUIPE_EVENTO", "CARTA_ACEITE"];
+const TIPOS_SEM_INCLUSAO_MANUAL = [
+  "APRESENTACAO_TRABALHO",
+  "ATUACAO_ATIVIDADE",
+  "EQUIPE_EVENTO",
+  "CARTA_ACEITE",
+  "DECLARACAO_MONITORIA",
+];
 
 // Sobra mínima pra caixa de texto não sumir; margem máxima de cada lado
 // deixa ao menos ~30 mm da página.
@@ -45,7 +52,7 @@ const imagemFundoSchema = z
   .optional();
 
 // Margens conferidas contra a página do tipo (A4 paisagem; retrato na carta
-// de aceite).
+// de aceite e na declaração de monitoria).
 function modeloCertificadoSchema(tipo) {
   const pagina = paginaCertificado(tipo);
   const maxVertical = pagina.altura - 30;
@@ -100,7 +107,7 @@ const liberacaoSchema = z.object({ liberado: z.boolean() });
 const inclusaoManualSchema = z.object({
   tipo: tipoCertificadoSchema.refine((tipo) => !TIPOS_SEM_INCLUSAO_MANUAL.includes(tipo), {
     message:
-      "Este tipo não tem inclusão manual: apresentação e carta de aceite saem pela regra, atuação pelas pessoas das atividades e equipe pela aba Equipe do evento",
+      "Este tipo não tem inclusão manual: apresentação, carta de aceite e declaração de monitoria saem pela regra, atuação pelas pessoas das atividades e equipe pela aba Equipe do evento",
   }),
   usuarioId: z.string({ required_error: "Escolha a pessoa" }).uuid("Escolha a pessoa"),
   atividadeId: z.string().uuid("Escolha a atividade").nullable().optional(),

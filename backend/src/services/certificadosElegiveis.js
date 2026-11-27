@@ -23,6 +23,7 @@ const CAMPOS_EDICAO = {
   estado: true,
   cargaHorariaTotal: true,
   resultadoDivulgadoEm: true,
+  resultadoMonitoriaDivulgadoEm: true,
   ...SELECT_CRITERIO_CARTA,
 };
 
@@ -216,6 +217,32 @@ function itemMonitor(edicao, usuario, funcoes) {
   };
 }
 
+// Declaração de seleção na monitoria: uma por monitor(a) SELECIONADO, a
+// partir da divulgação do resultado da monitoria, para a pessoa apresentar
+// onde precisar (escola, trabalho, universidade). Não depende de atuação
+// nenhuma — o período declarado é o do evento. usuarioId restringe a uma
+// pessoa (o download pelo próprio monitor).
+async function declaracaoMonitoria(db, edicao, { usuarioId } = {}) {
+  if (!edicao.resultadoMonitoriaDivulgadoEm) return [];
+  const inscricoes = await db.inscricaoMonitoria.findMany({
+    where: { edicaoId: edicao.id, status: "SELECIONADO", ...(usuarioId ? { usuarioId } : {}) },
+    select: { funcoes: true, usuario: { select: CAMPOS_USUARIO } },
+  });
+  return inscricoes
+    .filter((i) => contaValida(i.usuario))
+    .map((i) => ({
+      chave: chaveUsuario(i.usuario.id),
+      usuarioId: i.usuario.id,
+      dados: {
+        ...dadosEdicao(edicao),
+        ...dadosPessoa(i.usuario),
+        funcoes: juntarLista(i.funcoes || []),
+        dataResultado: formatarDataLongaBrasilia(edicao.resultadoMonitoriaDivulgadoEm),
+        cargaHoraria: null,
+      },
+    }));
+}
+
 // Pessoas envolvidas nas atividades (palestrante, mediador…): um certificado
 // por pessoa por atividade, com ou sem conta — sem conta fica sem usuarioId
 // até alguém se cadastrar com o e-mail informado (como as autorias). O nome é
@@ -325,6 +352,7 @@ const POR_TIPO = {
   APRESENTACAO_TRABALHO: apresentacaoTrabalho,
   AVALIADOR: avaliador,
   MONITOR: monitor,
+  DECLARACAO_MONITORIA: declaracaoMonitoria,
   ATUACAO_ATIVIDADE: atuacaoAtividade,
   EQUIPE_EVENTO: equipeEvento,
   CARTA_ACEITE: cartaAceite,

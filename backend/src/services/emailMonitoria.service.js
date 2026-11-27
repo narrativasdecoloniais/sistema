@@ -11,7 +11,7 @@ const TEXTOS = {
   SELECIONADO: {
     titulo: "Você foi selecionado(a)",
     corpo: ({ edicao }) =>
-      `Temos a alegria de informar que você foi <strong>selecionado(a)</strong> para a monitoria voluntária do ${edicao}. Em breve a Coordenação de Monitoria entrará em contato com as orientações sobre a formação e a designação das atividades.`,
+      `Temos a alegria de informar que você foi <strong>selecionado(a)</strong> para a monitoria voluntária do ${edicao}. Em breve a Coordenação de Monitoria entrará em contato com as orientações sobre a formação e a designação das atividades. Na área do participante você também pode baixar uma declaração de que foi selecionado(a), com o período do evento, para apresentar onde precisar.`,
   },
   LISTA_ESPERA: {
     titulo: "Você está na lista de espera",

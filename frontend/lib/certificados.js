@@ -13,14 +13,17 @@ export const ROTULOS_TIPO_CERTIFICADO = {
   EQUIPE_EVENTO: "Equipe do evento",
 };
 
-// Liberados com a divulgação do resultado da edição, sem o botão Liberar —
-// a carta de aceite, que tem tela própria (Submissões › Carta de aceite).
-export const TIPOS_LIBERADOS_COM_RESULTADO = ["CARTA_ACEITE"];
+// Liberados por um marco da própria edição, sem o botão Liberar, e com tela
+// própria no admin: a carta de aceite (Submissões › Carta de aceite, com a
+// divulgação do resultado) e a declaração de monitoria (aba Declaração da
+// Monitoria, com a divulgação do resultado da monitoria).
+export const TIPOS_LIBERADOS_COM_RESULTADO = ["CARTA_ACEITE", "DECLARACAO_MONITORIA"];
 
 // Página de cada tipo em mm — mesma base do gerador de PDF
 // (backend/src/utils/paginaCertificado.js, mudou um, muda o outro): A4
-// paisagem, retrato na carta de aceite. fundoRecomendado/fundoMinimo são a
-// orientação de tamanho da imagem de fundo (300 e 150 dpi).
+// paisagem, retrato na carta de aceite e na declaração de monitoria.
+// fundoRecomendado/fundoMinimo são a orientação de tamanho da imagem de
+// fundo (300 e 150 dpi).
 const PAISAGEM = {
   largura: 297,
   altura: 210,
@@ -36,8 +39,51 @@ const RETRATO = {
   fundoMinimo: { largura: 1240, altura: 1754 },
 };
 
+const TIPOS_RETRATO = ["CARTA_ACEITE", "DECLARACAO_MONITORIA"];
+
 export function paginaCertificado(tipo) {
-  return tipo === "CARTA_ACEITE" ? RETRATO : PAISAGEM;
+  return TIPOS_RETRATO.includes(tipo) ? RETRATO : PAISAGEM;
+}
+
+// Como cada tipo é chamado na interface: a carta de aceite e a declaração de
+// monitoria não são "certificado" para quem recebe, e são femininas nas
+// frases. Usado no editor de modelo e na validação pública.
+const NOMES_DOCUMENTO = {
+  CARTA_ACEITE: {
+    titulo: "Carta de aceite",
+    nome: "carta de aceite",
+    curto: "carta",
+    plural: "cartas",
+    arquivo: "carta",
+    dado: "do trabalho na carta",
+    feminino: true,
+    timbrado: true,
+  },
+  DECLARACAO_MONITORIA: {
+    titulo: "Declaração de monitoria",
+    nome: "declaração de monitoria",
+    curto: "declaração",
+    plural: "declarações",
+    arquivo: "declaracao",
+    dado: "da pessoa na declaração",
+    feminino: true,
+    timbrado: true,
+  },
+};
+
+const DOCUMENTO_CERTIFICADO = {
+  titulo: "Certificado",
+  nome: "certificado",
+  curto: "certificado",
+  plural: "certificados",
+  arquivo: "certificado",
+  dado: "da pessoa no certificado",
+  feminino: false,
+  timbrado: false,
+};
+
+export function documentoDoTipo(tipo) {
+  return NOMES_DOCUMENTO[tipo] || DOCUMENTO_CERTIFICADO;
 }
 
 // QR code em posição livre — espelha faixaCodigoQr/ESPACO_CODIGO_QR_MM de
@@ -135,6 +181,25 @@ export const cartasAceiteAdmin = {
   async baixar(edicaoId, carta) {
     const blob = await apiClient.blob(`${baseCartas(edicaoId)}/${carta.id}/pdf`);
     salvarBlob(blob, `carta-de-aceite-${carta.codigo}.pdf`);
+  },
+};
+
+// Aba Declaração da tela de Monitoria (backend:
+// declaracoesMonitoria.controller.js). Sem envio por e-mail: o próprio
+// monitor baixa a declaração na área do participante.
+const baseDeclaracoes = (edicaoId) => `/edicoes/${edicaoId}/declaracoes-monitoria`;
+export const declaracoesMonitoriaAdmin = {
+  listar: (edicaoId) => apiClient.get(baseDeclaracoes(edicaoId)),
+  salvarModelo: (edicaoId, _tipo, modelo) => apiClient.put(`${baseDeclaracoes(edicaoId)}/modelo`, modelo),
+  previa: (edicaoId, _tipo, modelo) =>
+    apiClient.blob(`${baseDeclaracoes(edicaoId)}/modelo/previa`, { method: "POST", body: modelo }),
+  gerar: (edicaoId) => apiClient.post(`${baseDeclaracoes(edicaoId)}/gerar`),
+  revogar: (edicaoId, id) => apiClient.post(`${baseDeclaracoes(edicaoId)}/${id}/revogar`, {}),
+  restaurar: (edicaoId, id) => apiClient.post(`${baseDeclaracoes(edicaoId)}/${id}/restaurar`),
+  revogarEmLote: (edicaoId, ids) => apiClient.post(`${baseDeclaracoes(edicaoId)}/revogacao-em-lote`, { ids }),
+  async baixar(edicaoId, declaracao) {
+    const blob = await apiClient.blob(`${baseDeclaracoes(edicaoId)}/${declaracao.id}/pdf`);
+    salvarBlob(blob, `declaracao-de-monitoria-${declaracao.codigo}.pdf`);
   },
 };
 

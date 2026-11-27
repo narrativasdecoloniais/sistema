@@ -1,4 +1,4 @@
-import { apiClient } from "@/lib/apiClient";
+import { apiClient, salvarBlob } from "@/lib/apiClient";
 import { idadeEm } from "@/lib/idade";
 import { agoraIngenuo } from "@/lib/horarioBrasilia";
 
@@ -67,6 +67,13 @@ export function salvarInscricaoMonitoria(edicaoId, dados) {
 
 export function cancelarInscricaoMonitoria(edicaoId) {
   return apiClient.delete(`/participante/monitoria/${edicaoId}`);
+}
+
+// Declaração de que a pessoa foi selecionada como monitora (PDF com QR code e
+// código de validação pública), para apresentar onde precisar.
+export async function baixarDeclaracaoMonitoria(edicaoId) {
+  const blob = await apiClient.blob(`/participante/monitoria/${edicaoId}/declaracao`);
+  salvarBlob(blob, "declaracao-de-monitoria.pdf");
 }
 
 // Admin (seção MONITORIA)

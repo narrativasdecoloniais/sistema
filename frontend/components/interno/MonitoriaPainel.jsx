@@ -8,6 +8,7 @@ import ModalConfirmacao from "./ModalConfirmacao";
 import CartoesContadores from "./CartoesContadores";
 import MonitoriaInscricoesTabela from "./MonitoriaInscricoesTabela";
 import MonitoriaConfiguracaoForm from "./MonitoriaConfiguracaoForm";
+import DeclaracaoMonitoriaAba from "./DeclaracaoMonitoriaAba";
 import AcessoMonitoresForm from "./AcessoMonitoresForm";
 import { useToast } from "./ToastProvider";
 import { listarMonitoria, divulgarResultadoMonitoria, reenviarEmailsMonitoria } from "@/lib/monitoria";
@@ -18,8 +19,9 @@ import estilos from "./MonitoriaPainel.module.scss";
 const INTERVALO_ATUALIZACAO_MS = 5000;
 
 // Tela da Coordenação de Monitoria (seção MONITORIA): inscrições com a
-// seleção, divulgação do resultado (e-mails em segundo plano) e as
-// configurações da chamada (período, vagas, funções e edital).
+// seleção, divulgação do resultado (e-mails em segundo plano), a declaração
+// de seleção que cada monitor(a) baixa na área dele e as configurações da
+// chamada (período, vagas, funções e edital).
 export default function MonitoriaPainel({ edicaoId, edicaoNome, dadosIniciais, podeEnviarEmail = false, podeDefinirAcesso = false }) {
   const router = useRouter();
   const { notificar } = useToast();
@@ -152,6 +154,7 @@ export default function MonitoriaPainel({ edicaoId, edicaoNome, dadosIniciais, p
       <div className={styles.abas} role="tablist" aria-label="Seções da monitoria">
         {[
           { chave: "inscricoes", rotulo: "Inscrições" },
+          { chave: "declaracao", rotulo: "Declaração" },
           { chave: "configuracoes", rotulo: "Configurações" },
         ].map((aba) => (
           <button
@@ -177,6 +180,8 @@ export default function MonitoriaPainel({ edicaoId, edicaoNome, dadosIniciais, p
           inscricoes={inscricoes}
           recarregar={recarregar}
         />
+      ) : abaAtiva === "declaracao" ? (
+        <DeclaracaoMonitoriaAba edicaoId={edicaoId} />
       ) : (
         <>
           <MonitoriaConfiguracaoForm edicaoId={edicaoId} edicao={edicao} aoSalvar={recarregar} />

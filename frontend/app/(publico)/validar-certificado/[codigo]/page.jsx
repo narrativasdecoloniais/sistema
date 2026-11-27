@@ -1,7 +1,7 @@
 import Divisor from "@/components/graficos/Divisor";
 import FormularioValidarCertificado from "@/components/publico/FormularioValidarCertificado";
 import { buscarCertificadoPublico } from "@/lib/publico";
-import { normalizarCodigoCertificado, urlPdfCertificadoPublico } from "@/lib/certificados";
+import { documentoDoTipo, normalizarCodigoCertificado, urlPdfCertificadoPublico } from "@/lib/certificados";
 import styles from "../page.module.scss";
 
 export const metadata = { title: "Validar certificado", robots: { index: false } };
@@ -19,8 +19,10 @@ export default async function PaginaResultadoValidacao({ params }) {
   const codigo = normalizarCodigoCertificado(decodeURIComponent(params.codigo));
   const certificado = await buscarCertificadoPublico(codigo);
   const valido = certificado?.situacao === "VALIDO";
-  const carta = certificado?.tipo === "CARTA_ACEITE";
-  const documento = carta ? "Carta de aceite" : "Certificado";
+  // A carta de aceite e a declaração de monitoria não são "certificado" para
+  // quem recebe, e concordam no feminino.
+  const documento = documentoDoTipo(certificado?.tipo);
+  const a = documento.feminino ? "a" : "o";
 
   return (
     <article className={styles.pagina}>
@@ -42,12 +44,12 @@ export default async function PaginaResultadoValidacao({ params }) {
       ) : (
         <section className={`${styles.resultado} ${valido ? styles.valido : styles.revogado}`} aria-live="polite">
           <h2 className={styles.situacao}>
-            {documento} {valido ? (carta ? "válida" : "válido") : carta ? "revogada" : "revogado"}
+            {documento.titulo} {valido ? `válid${a}` : `revogad${a}`}
           </h2>
           <p className={styles.texto}>
             {valido
-              ? `${carta ? "Esta carta de aceite foi emitida" : "Este certificado foi emitido"} pela organização do evento e é autêntic${carta ? "a" : "o"}.`
-              : `${carta ? "Esta carta de aceite foi emitida, mas revogada" : "Este certificado foi emitido, mas revogado"} pela organização${
+              ? `Est${a} ${documento.nome} foi emitid${a} pela organização do evento e é autêntic${a}.`
+              : `Est${a} ${documento.nome} foi emitid${a}, mas revogad${a} pela organização${
                   certificado.revogadoEm ? ` em ${formatarData(certificado.revogadoEm)}` : ""
                 } e não tem mais validade.`}
           </p>
@@ -57,7 +59,7 @@ export default async function PaginaResultadoValidacao({ params }) {
               <dd>{certificado.nome}</dd>
             </div>
             <div>
-              <dt>{carta ? "Documento" : "Certificado"}</dt>
+              <dt>{documento.feminino ? "Documento" : "Certificado"}</dt>
               <dd>{certificado.rotuloTipo}</dd>
             </div>
             {certificado.referencia && (
@@ -87,7 +89,7 @@ export default async function PaginaResultadoValidacao({ params }) {
           </dl>
           {valido && (
             <a className={styles.baixar} href={urlPdfCertificadoPublico(certificado.codigo)} download>
-              Baixar {carta ? "carta de aceite" : "certificado"} (PDF)
+              Baixar {documento.nome} (PDF)
             </a>
           )}
         </section>

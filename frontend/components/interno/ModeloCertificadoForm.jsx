@@ -16,6 +16,7 @@ import {
   TIPOS_LIBERADOS_COM_RESULTADO,
   avisosFundo,
   certificadosAdmin,
+  documentoDoTipo,
   limitesPosicaoQr,
   paginaCertificado,
 } from "@/lib/certificados";
@@ -89,8 +90,8 @@ const AJUDA_CARGA = {
   EQUIPE_EVENTO: "Deixe vazio para usar a carga horária informada em cada membro da equipe.",
 };
 
-// A carta de aceite não tem carga horária.
-const TIPOS_SEM_CARGA = ["CARTA_ACEITE"];
+// A carta de aceite e a declaração de monitoria não têm carga horária.
+const TIPOS_SEM_CARGA = ["CARTA_ACEITE", "DECLARACAO_MONITORIA"];
 
 function marcadoresDesconhecidos(texto, marcadores) {
   const validos = new Set(marcadores.map((m) => m.chave));
@@ -122,14 +123,15 @@ export default function ModeloCertificadoForm({
   outrosTipos = [],
   aoSalvar,
   // Rotas do modelo — por padrão as de Certificados; a carta de aceite usa as
-  // da tela Submissões › Carta de aceite (CartasAceitePainel.jsx).
+  // da tela Submissões › Carta de aceite (CartasAceitePainel.jsx) e a
+  // declaração, as da aba Declaração da Monitoria.
   api = certificadosAdmin,
 }) {
   const { notificar } = useToast();
   const editorRef = useRef(null);
   const pagina = paginaCertificado(tipo);
   const orientacao = pagina.retrato ? "retrato" : "paisagem";
-  const documento = tipo === "CARTA_ACEITE" ? "carta" : "certificado";
+  const documento = documentoDoTipo(tipo);
   const [erros, setErros] = useState({});
   const [salvando, setSalvando] = useState(false);
   const [gerandoPrevia, setGerandoPrevia] = useState(false);
@@ -206,7 +208,7 @@ export default function ModeloCertificadoForm({
     try {
       const blob = await api.previa(edicaoId, tipo, form);
       if (janela) janela.location.href = URL.createObjectURL(blob);
-      else salvarBlob(blob, `previa-${documento}.pdf`);
+      else salvarBlob(blob, `previa-${documento.arquivo}.pdf`);
     } catch (erro) {
       janela?.close();
       notificar(erro.message, "erro");
@@ -230,8 +232,8 @@ export default function ModeloCertificadoForm({
         <Secao
           titulo="Imagem de fundo"
           descricao={
-            tipo === "CARTA_ACEITE"
-              ? "O papel timbrado da carta (cabeçalho, logos, assinaturas). O texto e o QR code são desenhados por cima."
+            documento.timbrado
+              ? `O papel timbrado da ${documento.curto} (cabeçalho, logos, assinaturas). O texto e o QR code são desenhados por cima.`
               : "A arte do certificado (bordas, logos, assinaturas). O texto e o QR code são desenhados por cima."
           }
         >
@@ -272,14 +274,12 @@ export default function ModeloCertificadoForm({
 
         <Secao
           titulo="Texto"
-          descricao={`Clique num campo dinâmico para inseri-lo onde está o cursor. Cada campo é trocado pelo dado ${
-            tipo === "CARTA_ACEITE" ? "do trabalho na carta" : "da pessoa no certificado"
-          }.`}
+          descricao={`Clique num campo dinâmico para inseri-lo onde está o cursor. Cada campo é trocado pelo dado ${documento.dado}.`}
         >
           <CampoRichText
             ref={editorRef}
             id={`texto-${tipo}`}
-            rotulo={`Texto ${tipo === "CARTA_ACEITE" ? "da carta" : "do certificado"}`}
+            rotulo={`Texto ${documento.feminino ? `da ${documento.curto}` : "do certificado"}`}
             value={form.texto}
             onChange={(valor) => alterar("texto", valor)}
             ferramentas={["negrito", "italico"]}
@@ -308,7 +308,7 @@ export default function ModeloCertificadoForm({
             <p className={styles.aviso} role="alert">
               {desconhecidos.map((chave) => `{{${chave}}}`).join(", ")}{" "}
               {desconhecidos.length === 1 ? "não é um campo válido" : "não são campos válidos"} para{" "}
-              {tipo === "CARTA_ACEITE" ? "a carta de aceite" : "este tipo de certificado"} — corrija antes de salvar.
+              {documento.feminino ? `a ${documento.nome}` : "este tipo de certificado"} — corrija antes de salvar.
             </p>
           )}
         </Secao>
@@ -548,7 +548,7 @@ export default function ModeloCertificadoForm({
             : modeloSalvo.salvo
               ? "Modelo salvo."
               : TIPOS_LIBERADOS_COM_RESULTADO.includes(tipo)
-                ? "Ainda vale o modelo padrão — as cartas usam ele até você salvar um modelo próprio."
+                ? `Ainda vale o modelo padrão — as ${documento.plural} usam ele até você salvar um modelo próprio.`
                 : "Este tipo ainda usa o modelo padrão — salve para poder liberar os certificados."}
         </p>
 

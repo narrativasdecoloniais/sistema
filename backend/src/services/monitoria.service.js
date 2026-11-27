@@ -5,6 +5,7 @@ const sanitizarEditalMonitoria = require("../utils/sanitizarEditalMonitoria");
 const storageService = require("./storage.service");
 const emailService = require("./email.service");
 const emailMonitoria = require("./emailMonitoria.service");
+const certificadosService = require("./certificados.service");
 const { criarInscricaoMonitoriaSchema, criarInclusaoMonitorSchema } = require("../validators/monitoria.validators");
 
 // Inscrição e seleção de monitores de uma edição. O candidato se inscreve
@@ -129,6 +130,25 @@ async function buscarInscricao(usuarioId, edicaoId, db = prisma) {
   return db.inscricaoMonitoria.findUnique({ where: { usuarioId_edicaoId: { usuarioId, edicaoId } } });
 }
 
+// Declaração de seleção na monitoria (tipo DECLARACAO_MONITORIA dos
+// certificados): sai com o resultado divulgado para quem foi selecionado(a),
+// sem a organização liberar nada, e é criada na hora do download
+// (certificados.service.js, pdfDeclaracaoMonitoria). Revogada pela
+// organização, o botão some.
+async function declaracaoDisponivel(usuarioId, edicao, inscricao) {
+  if (!edicao.resultadoMonitoriaDivulgadoEm || inscricao?.status !== "SELECIONADO") return false;
+  const revogada = await prisma.certificado.findFirst({
+    where: {
+      edicaoId: edicao.id,
+      tipo: "DECLARACAO_MONITORIA",
+      usuarioId,
+      revogadoEm: { not: null },
+    },
+    select: { id: true },
+  });
+  return !revogada;
+}
+
 async function buscarMinha(usuarioId, edicaoId) {
   const edicao = await buscarEdicao(edicaoId);
   const inscricao = await buscarInscricao(usuarioId, edicaoId);
@@ -136,6 +156,7 @@ async function buscarMinha(usuarioId, edicaoId) {
     edicao: projetarEdicaoParaCandidato(edicao),
     aberta: inscricoesMonitoriaAbertas(edicao),
     inscricao: projetarParaCandidato(inscricao, edicao),
+    declaracaoDisponivel: await declaracaoDisponivel(usuarioId, edicao, inscricao),
   };
 }
 
@@ -294,7 +315,7 @@ function exigirStatusPermitido(edicao, status) {
 }
 
 async function definirStatus(edicaoId, id, { status, posicaoListaEspera, observacaoCoordenacao }) {
-  return prisma.$transaction(async (tx) => {
+  const atualizada = await prisma.$transaction(async (tx) => {
     const edicao = await buscarEdicao(edicaoId, tx);
     exigirStatusPermitido(edicao, status);
     const anterior = await buscarDaEdicao(edicaoId, id, tx);
@@ -320,12 +341,16 @@ async function definirStatus(edicaoId, id, { status, posicaoListaEspera, observa
     });
     return projetarParaCoordenacao(atualizada);
   });
+  // Quem passou a ser selecionado(a) depois da divulgação (ex. chamado da
+  // lista de espera) também tem direito à declaração.
+  certificadosService.sincronizarDeclaracoesMonitoria(edicaoId);
+  return atualizada;
 }
 
 // Lote: quem entra na lista de espera recebe as próximas posições, na ordem
 // em que os ids chegaram (a ordem da tabela na tela).
 async function definirStatusEmLote(edicaoId, ids, status) {
-  return prisma.$transaction(async (tx) => {
+  const total = await prisma.$transaction(async (tx) => {
     const edicao = await buscarEdicao(edicaoId, tx);
     exigirStatusPermitido(edicao, status);
 
@@ -354,6 +379,8 @@ async function definirStatusEmLote(edicaoId, ids, status) {
     }
     return inscricoes.length;
   });
+  certificadosService.sincronizarDeclaracoesMonitoria(edicaoId);
+  return total;
 }
 
 // Inclusão pela Coordenação de Monitoria de alguém que não se candidatou
@@ -362,7 +389,7 @@ async function definirStatusEmLote(edicaoId, ids, status) {
 // o aviso por e-mail fica pendente (emailResultadoEnviadoEm nulo) até
 // "Enviar e-mails pendentes".
 async function incluir(edicaoId, corpo, incluidaPorId) {
-  return prisma.$transaction(async (tx) => {
+  const criada = await prisma.$transaction(async (tx) => {
     const edicao = await buscarEdicao(edicaoId, tx);
     const dados = criarInclusaoMonitorSchema({
       funcoesPermitidas: edicao.funcoesMonitoria,
@@ -402,6 +429,8 @@ async function incluir(edicaoId, corpo, incluidaPorId) {
     });
     return projetarParaCoordenacao(criada);
   });
+  certificadosService.sincronizarDeclaracoesMonitoria(edicaoId);
+  return criada;
 }
 
 async function urlAutorizacao(edicaoId, id) {
@@ -461,6 +490,9 @@ async function divulgar(edicaoId) {
     await tx.edicao.update({ where: { id: edicaoId }, data: { resultadoMonitoriaDivulgadoEm: new Date() } });
   });
 
+  // As declarações de seleção de quem foi selecionado(a) já ficam
+  // disponíveis (o próprio monitor baixa na área do participante).
+  certificadosService.sincronizarDeclaracoesMonitoria(edicaoId);
   iniciarEnvioEmSegundoPlano(edicaoId);
 }
 

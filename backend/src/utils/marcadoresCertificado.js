@@ -49,10 +49,18 @@ const ESPECIFICOS = {
     { chave: "area", descricao: "área temática" },
     { chave: "dataResultado", descricao: "data da divulgação do resultado (ex. 20 de setembro de 2026)" },
   ],
+  DECLARACAO_MONITORIA: [
+    { chave: "funcoes", descricao: "atividades da monitoria escolhidas na inscrição" },
+    {
+      chave: "dataResultado",
+      descricao: "data da divulgação do resultado da monitoria (ex. 20 de setembro de 2026)",
+    },
+  ],
 };
 
-// A carta de aceite não tem carga horária.
-const SEM_CARGA_HORARIA = ["CARTA_ACEITE"];
+// A carta de aceite e a declaração de monitoria não têm carga horária (a
+// declaração sai antes de qualquer atuação).
+const SEM_CARGA_HORARIA = ["CARTA_ACEITE", "DECLARACAO_MONITORIA"];
 
 function marcadoresDoTipo(tipo) {
   const comuns = SEM_CARGA_HORARIA.includes(tipo) ? COMUNS.filter((m) => m.chave !== "cargaHoraria") : COMUNS;

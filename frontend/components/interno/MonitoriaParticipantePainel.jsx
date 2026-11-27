@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { FileText } from "lucide-react";
+import { Download, FileText } from "lucide-react";
 import Botao from "@/components/forms/Botao";
 import Modal from "./Modal";
 import ModalConfirmacao from "./ModalConfirmacao";
@@ -12,6 +12,7 @@ import { useToast } from "./ToastProvider";
 import { formatarPeriodoEdicao } from "@/lib/publico";
 import {
   ROTULOS_STATUS_MONITORIA,
+  baixarDeclaracaoMonitoria,
   buscarMinhaInscricaoMonitoria,
   cancelarInscricaoMonitoria,
   salvarInscricaoMonitoria,
@@ -47,6 +48,7 @@ export default function MonitoriaParticipantePainel({ edicaoId, usuario }) {
   const [confirmandoDesistencia, setConfirmandoDesistencia] = useState(false);
   const [desistindo, setDesistindo] = useState(false);
   const [lendoChamada, setLendoChamada] = useState(false);
+  const [baixandoDeclaracao, setBaixandoDeclaracao] = useState(false);
 
   async function carregar() {
     try {
@@ -96,6 +98,19 @@ export default function MonitoriaParticipantePainel({ edicaoId, usuario }) {
     }
   }
 
+  // Declaração de que a pessoa foi selecionada como monitora, com o período
+  // do evento — para apresentar na escola, no trabalho ou na universidade.
+  async function baixarDeclaracao() {
+    setBaixandoDeclaracao(true);
+    try {
+      await baixarDeclaracaoMonitoria(edicaoId);
+    } catch (erroRequisicao) {
+      notificar(erroRequisicao.message, "erro");
+    } finally {
+      setBaixandoDeclaracao(false);
+    }
+  }
+
   if (erro) {
     return (
       <div className={styles.vazio}>
@@ -112,7 +127,7 @@ export default function MonitoriaParticipantePainel({ edicaoId, usuario }) {
     );
   }
 
-  const { edicao, aberta, inscricao } = estado;
+  const { edicao, aberta, inscricao, declaracaoDisponivel } = estado;
   // Incluído(a) pela organização e ainda sem completar os dados: completa uma
   // vez, mesmo com a janela fechada ou o resultado divulgado (o backend aceita).
   const completando = Boolean(inscricao?.dadosPendentes);
@@ -161,7 +176,19 @@ export default function MonitoriaParticipantePainel({ edicaoId, usuario }) {
           {inscricao.funcoes.length > 0 && (
             <p className={styles.apoio}>Atividades de interesse: {inscricao.funcoes.join("; ")}.</p>
           )}
+          {declaracaoDisponivel && (
+            <p className={styles.apoio}>
+              Precisa comprovar a monitoria? Baixe a declaração de que você foi selecionado(a), com o período do
+              evento. Ela tem um código de validação que qualquer pessoa pode conferir no site.
+            </p>
+          )}
           <div className={styles.acoes}>
+            {declaracaoDisponivel && (
+              <Botao type="button" carregando={baixandoDeclaracao} onClick={baixarDeclaracao}>
+                <Download size={18} strokeWidth={1.5} aria-hidden="true" />
+                Baixar declaração (PDF)
+              </Botao>
+            )}
             {podeEditar && (
               <Botao type="button" variante={completando ? "primario" : "secundario"} onClick={() => setEditando(true)}>
                 {completando

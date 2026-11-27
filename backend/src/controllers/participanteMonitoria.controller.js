@@ -1,5 +1,7 @@
 const asyncHandler = require("../utils/asyncHandler");
 const monitoriaService = require("../services/monitoria.service");
+const certificadosService = require("../services/certificados.service");
+const { enviarPdf } = require("./certificados.controller");
 
 const buscar = asyncHandler(async (req, res) => {
   const estado = await monitoriaService.buscarMinha(req.usuario.id, req.params.edicaoId);
@@ -18,4 +20,12 @@ const cancelar = asyncHandler(async (req, res) => {
   return res.json({ inscricao });
 });
 
-module.exports = { buscar, salvar, cancelar };
+// Declaração de que a pessoa foi selecionada como monitora, para ela
+// apresentar onde precisar. Criada na hora do download, se ainda não
+// existir (certificados.service.js).
+const declaracao = asyncHandler(async (req, res) => {
+  const pdf = await certificadosService.pdfDeclaracaoMonitoria(req.usuario.id, req.params.edicaoId);
+  return enviarPdf(res, pdf);
+});
+
+module.exports = { buscar, salvar, cancelar, declaracao };
