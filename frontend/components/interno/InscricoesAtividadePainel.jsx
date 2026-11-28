@@ -2,12 +2,13 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Trash2, ArrowUpCircle, Clock, Mail } from "lucide-react";
+import { Plus, Trash2, ArrowUpCircle, Clock, Mail, ArrowRightLeft } from "lucide-react";
 import Botao from "@/components/forms/Botao";
 import Modal from "./Modal";
 import ModalConfirmacao from "./ModalConfirmacao";
 import InscricaoAtividadeForm from "./InscricaoAtividadeForm";
 import EnviarEmailModal from "./EnviarEmailModal";
+import ModalTransferirInscritos from "./ModalTransferirInscritos";
 import CampoTexto from "./CampoTexto";
 import CartoesContadores from "./CartoesContadores";
 import CabecalhoTabela, { CelulaSelecao, LinhaSemResultado } from "./CabecalhoTabela";
@@ -120,6 +121,7 @@ export default function InscricoesAtividadePainel({
   const [confirmandoLote, setConfirmandoLote] = useState(false);
   const [excluindoLote, setExcluindoLote] = useState(false);
   const [enviandoEmail, setEnviandoEmail] = useState(false);
+  const [transferindo, setTransferindo] = useState(false);
   const inscricoesFiltradas = tabela.linhasVisiveis;
   // Só sugere a atividade no modal de adicionar quando exatamente uma está filtrada.
   const atividadesFiltradas = tabela.filtros.atividade || [];
@@ -225,6 +227,37 @@ export default function InscricoesAtividadePainel({
     return [...porUsuario.values()];
   }, [enviandoEmail, inscricoes, selecao.selecionados]);
 
+  const idsSelecionados = useMemo(() => [...selecao.selecionados], [selecao.selecionados]);
+
+  // A transferência parcial sai sempre de uma atividade só: a seleção pode
+  // misturar atividades (sem filtro), e aí não há origem definida.
+  const origemSelecionada = useMemo(() => {
+    const atividadeIds = new Set();
+    for (const inscricao of inscricoes) {
+      if (selecao.selecionados.has(inscricao.id)) atividadeIds.add(inscricao.atividade.id);
+    }
+    if (atividadeIds.size !== 1) return null;
+    const [atividadeId] = [...atividadeIds];
+    return atividades.find((item) => item.id === atividadeId) || null;
+  }, [inscricoes, selecao.selecionados, atividades]);
+
+  // Transferência concluída: a lista local é refeita pelo servidor — as
+  // inscrições mudaram de atividade e a lista de espera da origem pode ter
+  // sido chamada.
+  async function aoTransferir() {
+    setTransferindo(false);
+    selecao.limpar();
+    try {
+      const { inscricoes: atualizadas } = await apiClient.get(
+        `/edicoes/${edicaoId}/inscricoes-atividades`
+      );
+      setInscricoes(atualizadas);
+    } catch {
+      // mantém a lista local; o refresh abaixo recarrega pelo servidor
+    }
+    router.refresh();
+  }
+
   const inscricaoEmConfirmacao = inscricoes.find((item) => item.id === confirmandoId);
 
   return (
@@ -277,6 +310,20 @@ export default function InscricoesAtividadePainel({
                 <BotaoAcaoTabela onClick={() => setEnviandoEmail(true)}>
                   <Mail size={16} strokeWidth={1.5} aria-hidden="true" />
                   Enviar e-mail ({selecao.quantidade})
+                </BotaoAcaoTabela>
+              )}
+              {selecao.quantidade > 0 && (
+                <BotaoAcaoTabela
+                  onClick={() => setTransferindo(true)}
+                  disabled={!origemSelecionada}
+                  title={
+                    origemSelecionada
+                      ? `Transferir para outra atividade`
+                      : "Selecione inscrições de uma única atividade para transferir"
+                  }
+                >
+                  <ArrowRightLeft size={16} strokeWidth={1.5} aria-hidden="true" />
+                  Transferir ({selecao.quantidade})
                 </BotaoAcaoTabela>
               )}
               {selecao.quantidade > 0 && (
@@ -376,6 +423,17 @@ export default function InscricoesAtividadePainel({
           destinatarios={destinatariosEmail}
           onFechar={() => setEnviandoEmail(false)}
           onEnviado={selecao.limpar}
+        />
+      )}
+
+      {transferindo && origemSelecionada && (
+        <ModalTransferirInscritos
+          edicaoId={edicaoId}
+          atividade={origemSelecionada}
+          atividades={atividades}
+          inscricaoIds={idsSelecionados}
+          onCancelar={() => setTransferindo(false)}
+          onConcluir={aoTransferir}
         />
       )}
 

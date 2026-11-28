@@ -99,6 +99,12 @@ const atividadeHorarioSchema = z
 
 const transferirInscritosPreviaSchema = z.object({
   destinoId: z.string().uuid("Selecione a atividade de destino"),
+  // Transferência parcial (dividir turma): só estas inscrições saem da
+  // origem. Ausente = todos os inscritos da atividade.
+  inscricaoIds: z
+    .array(z.string().uuid("Inscrição inválida"))
+    .min(1, "Selecione ao menos uma inscrição")
+    .optional(),
 });
 
 const transferirInscritosSchema = transferirInscritosPreviaSchema.extend({
@@ -107,6 +113,8 @@ const transferirInscritosSchema = transferirInscritosPreviaSchema.extend({
   ignorarLimite: z.boolean().optional(),
   avisarPorEmail: z.boolean().default(true),
   excluirOrigem: z.boolean().default(false),
+  // Só na parcial: chama a lista de espera da origem para as vagas liberadas.
+  promoverListaEspera: z.boolean().default(false),
 });
 
 module.exports = {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Modal from "./Modal";
 import CampoSelecao from "./CampoSelecao";
 import CampoCheckbox from "./CampoCheckbox";
@@ -17,11 +17,14 @@ function plural(n, singular, pluralTexto) {
 // Leva os inscritos de uma atividade para outra (ex.: sessões unificadas).
 // Com `excluirOrigem`, a atividade de origem é excluída na mesma operação —
 // é o caminho da exclusão de atividade que tem inscritos.
+// Com `inscricaoIds`, a transferência é parcial: só as inscrições escolhidas
+// saem da origem (dividir uma turma cheia em duas no mesmo horário).
 export default function ModalTransferirInscritos({
   edicaoId,
   atividade,
   atividades,
   excluirOrigem = false,
+  inscricaoIds = null,
   onCancelar,
   onConcluir,
 }) {
@@ -31,10 +34,17 @@ export default function ModalTransferirInscritos({
   const [carregandoPrevia, setCarregandoPrevia] = useState(false);
   const [limite, setLimite] = useState(""); // "ignorar" | "espera"
   const [avisarPorEmail, setAvisarPorEmail] = useState(true);
+  const [promoverListaEspera, setPromoverListaEspera] = useState(false);
   const [erro, setErro] = useState("");
   const [enviando, setEnviando] = useState(false);
 
   const opcoes = atividades.filter((item) => item.id !== atividade.id && item.exigeInscricao);
+
+  // Os ids vêm da seleção da tabela e mudam de identidade a cada render do
+  // painel; a chave de texto mantém a prévia estável.
+  const chaveIds = Array.isArray(inscricaoIds) && inscricaoIds.length > 0 ? inscricaoIds.join(",") : "";
+  const idsSelecionados = useMemo(() => (chaveIds ? chaveIds.split(",") : null), [chaveIds]);
+  const parcial = Boolean(idsSelecionados);
 
   useEffect(() => {
     setPrevia(null);
@@ -45,7 +55,10 @@ export default function ModalTransferirInscritos({
     let cancelado = false;
     setCarregandoPrevia(true);
     apiClient
-      .post(`/edicoes/${edicaoId}/atividades/${atividade.id}/transferir-inscritos/previa`, { destinoId })
+      .post(`/edicoes/${edicaoId}/atividades/${atividade.id}/transferir-inscritos/previa`, {
+        destinoId,
+        ...(idsSelecionados ? { inscricaoIds: idsSelecionados } : {}),
+      })
       .then((resposta) => {
         if (!cancelado) setPrevia(resposta.previa);
       })
@@ -58,7 +71,7 @@ export default function ModalTransferirInscritos({
     return () => {
       cancelado = true;
     };
-  }, [destinoId, edicaoId, atividade.id]);
+  }, [destinoId, edicaoId, atividade.id, idsSelecionados]);
 
   const precisaDecidirLimite = Boolean(previa && previa.excedente > 0);
   const podeConfirmar = Boolean(previa) && (!precisaDecidirLimite || limite) && !carregandoPrevia;
@@ -71,13 +84,20 @@ export default function ModalTransferirInscritos({
         `/edicoes/${edicaoId}/atividades/${atividade.id}/transferir-inscritos`,
         {
           destinoId,
+          ...(idsSelecionados ? { inscricaoIds: idsSelecionados } : {}),
           ...(precisaDecidirLimite ? { ignorarLimite: limite === "ignorar" } : {}),
           avisarPorEmail: previa.total > previa.jaNoDestino ? avisarPorEmail : false,
+          ...(parcial ? { promoverListaEspera: promoverListaEspera && previa.promoveriaNaOrigem > 0 } : {}),
           excluirOrigem,
         }
       );
       const partes = [`${plural(resultado.transferidas, "inscrição transferida", "inscrições transferidas")}`];
       if (resultado.listaEspera > 0) partes.push(`${resultado.listaEspera} na lista de espera`);
+      if (resultado.promovidas?.length > 0) {
+        partes.push(
+          `${plural(resultado.promovidas.length, "pessoa saiu", "pessoas saíram")} da lista de espera de ${atividade.nome}`
+        );
+      }
       if (resultado.origemExcluida) partes.push("atividade excluída");
       notificar(`${partes.join(" · ")}.`);
       onConcluir(resultado);
@@ -89,8 +109,14 @@ export default function ModalTransferirInscritos({
     }
   }
 
+  const titulo = excluirOrigem
+    ? "Excluir atividade com inscritos"
+    : parcial
+      ? "Transferir inscrições selecionadas"
+      : "Transferir inscritos";
+
   return (
-    <Modal titulo={excluirOrigem ? "Excluir atividade com inscritos" : "Transferir inscritos"} onFechar={onCancelar}>
+    <Modal titulo={titulo} onFechar={onCancelar}>
       <div className={styles.corpo}>
         <Alerta>{erro}</Alerta>
 
@@ -99,6 +125,12 @@ export default function ModalTransferirInscritos({
             <>
               <strong>{atividade.nome}</strong> tem inscritos. Escolha a atividade que vai recebê-los; depois
               a atividade é excluída.
+            </>
+          ) : parcial ? (
+            <>
+              Leva {plural(idsSelecionados.length, "inscrição selecionada", "inscrições selecionadas")} de{" "}
+              <strong>{atividade.nome}</strong> para outra atividade. Quem não foi selecionado continua onde
+              está.
             </>
           ) : (
             <>
@@ -138,6 +170,12 @@ export default function ModalTransferirInscritos({
               )}
             </p>
             <ul className={styles.avisos}>
+              {parcial && (
+                <li>
+                  Continuam em {atividade.nome}: {plural(previa.restamNaOrigem, "inscrição", "inscrições")} (
+                  {previa.confirmadasNaOrigem} confirmadas, {previa.esperaNaOrigem} em lista de espera).
+                </li>
+              )}
               {previa.jaNoDestino > 0 && (
                 <li>
                   {plural(previa.jaNoDestino, "pessoa já está", "pessoas já estão")} inscrita(s) no destino —
@@ -190,6 +228,21 @@ export default function ModalTransferirInscritos({
               </fieldset>
             )}
 
+            {parcial && previa.promoveriaNaOrigem > 0 && (
+              <div className={styles.promocao}>
+                <CampoCheckbox
+                  id="transferir-promover"
+                  rotulo={`Chamar a lista de espera de ${atividade.nome} para as vagas liberadas (até ${plural(previa.promoveriaNaOrigem, "pessoa", "pessoas")})`}
+                  checked={promoverListaEspera}
+                  onChange={setPromoverListaEspera}
+                />
+                <p className={styles.apoio}>
+                  Sem marcar, as vagas ficam abertas e ninguém muda de status. Quem for chamado passa a
+                  confirmado sem receber aviso por e-mail.
+                </p>
+              </div>
+            )}
+
             {previa.total - previa.jaNoDestino > 0 && (
               <CampoCheckbox
                 id="transferir-avisar"
@@ -212,7 +265,7 @@ export default function ModalTransferirInscritos({
             disabled={!podeConfirmar}
             onClick={confirmar}
           >
-            {excluirOrigem ? "Transferir e excluir" : "Transferir"}
+            {excluirOrigem ? "Transferir e excluir" : parcial ? "Transferir selecionadas" : "Transferir"}
           </Botao>
         </div>
       </div>

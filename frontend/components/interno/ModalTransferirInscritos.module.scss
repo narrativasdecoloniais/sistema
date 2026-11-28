@@ -69,3 +69,16 @@
   flex-wrap: wrap;
   gap: 0.75rem;
 }
+
+.promocao {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.apoio {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--texto-suave);
+  line-height: 1.45;
+}

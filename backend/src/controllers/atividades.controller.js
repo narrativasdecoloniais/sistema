@@ -91,8 +91,13 @@ const duplicar = asyncHandler(async (req, res) => {
 
 const previaTransferirInscritos = asyncHandler(async (req, res) => {
   await garantirEdicao(req.params.edicaoId);
-  const { destinoId } = transferirInscritosPreviaSchema.parse(req.body);
-  const previa = await transferenciaInscritosService.previa(req.params.edicaoId, req.params.id, destinoId);
+  const { destinoId, inscricaoIds } = transferirInscritosPreviaSchema.parse(req.body);
+  const previa = await transferenciaInscritosService.previa(
+    req.params.edicaoId,
+    req.params.id,
+    destinoId,
+    inscricaoIds
+  );
   return res.json({ previa });
 });
 

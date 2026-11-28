@@ -12,7 +12,10 @@ function esperar(ms) {
   return new Promise((resolver) => setTimeout(resolver, ms));
 }
 
-async function carregar(db, edicaoId, origemId, destinoId) {
+// `inscricaoIds` presente = transferência parcial: só as inscrições escolhidas
+// saem da origem (caso típico: dividir uma turma cheia em duas no mesmo
+// horário). Ausente = todos os inscritos da atividade.
+async function carregar(db, edicaoId, origemId, destinoId, inscricaoIds) {
   if (origemId === destinoId) throw new ErroHttp(400, "Escolha uma atividade de destino diferente da origem.");
 
   const [origem, destino] = await Promise.all([
@@ -23,11 +26,23 @@ async function carregar(db, edicaoId, origemId, destinoId) {
   if (!destino) throw new ErroHttp(404, "Atividade de destino não encontrada nesta edição.");
   if (!destino.exigeInscricao) throw new ErroHttp(409, "A atividade de destino não exige inscrição.");
 
-  const inscricoes = await db.inscricaoAtividade.findMany({
+  const todas = await db.inscricaoAtividade.findMany({
     where: { atividadeId: origemId },
     include: { usuario: { select: { id: true, nome: true, email: true } } },
     orderBy: { createdAt: "asc" },
   });
+
+  // Só aceita ids que estão nesta atividade — qualquer id de fora (ou
+  // inexistente) derruba a operação inteira, em vez de mover parte em silêncio.
+  let inscricoes = todas;
+  if (inscricaoIds) {
+    const escolhidas = new Set(inscricaoIds);
+    inscricoes = todas.filter((inscricao) => escolhidas.has(inscricao.id));
+    if (inscricoes.length !== escolhidas.size) {
+      throw new ErroHttp(404, "Uma ou mais inscrições selecionadas não estão nesta atividade.");
+    }
+  }
+
   const usuarioIds = inscricoes.map((inscricao) => inscricao.usuarioId);
 
   const [noDestino, confirmadasDestino, outras] = await Promise.all([
@@ -42,10 +57,19 @@ async function carregar(db, edicaoId, origemId, destinoId) {
     }),
   ]);
 
-  return { origem, destino, inscricoes, noDestino, confirmadasDestino, outras };
+  return {
+    origem,
+    destino,
+    inscricoes,
+    todas,
+    parcial: Boolean(inscricaoIds),
+    noDestino,
+    confirmadasDestino,
+    outras,
+  };
 }
 
-function resumir({ destino, inscricoes, noDestino, confirmadasDestino, outras }) {
+function resumir({ origem, destino, inscricoes, todas, parcial, noDestino, confirmadasDestino, outras }) {
   const usuariosNoDestino = new Set(noDestino.map((item) => item.usuarioId));
   const aMover = inscricoes.filter((inscricao) => !usuariosNoDestino.has(inscricao.usuarioId));
   const confirmadasAMover = aMover.filter((inscricao) => inscricao.status === "CONFIRMADA").length;
@@ -57,8 +81,19 @@ function resumir({ destino, inscricoes, noDestino, confirmadasDestino, outras })
     outras.filter((outra) => haSobreposicao(outra.atividade, destino)).map((outra) => outra.usuarioId)
   );
 
+  // O que fica na origem depois da transferência e quantos da lista de espera
+  // dela caberiam nas vagas liberadas (só acontece com `promoverListaEspera`).
+  const saindo = new Set(inscricoes.map((inscricao) => inscricao.id));
+  const restantes = todas.filter((inscricao) => !saindo.has(inscricao.id));
+  const confirmadasNaOrigem = restantes.filter((inscricao) => inscricao.status === "CONFIRMADA").length;
+  const esperaNaOrigem = restantes.length - confirmadasNaOrigem;
+  const vagasLivresOrigem = origem.semLimiteVagas ? null : Math.max(0, origem.vagas - confirmadasNaOrigem);
+  const promoveriaNaOrigem = vagasLivresOrigem === null ? 0 : Math.min(vagasLivresOrigem, esperaNaOrigem);
+
   return {
+    parcial,
     total: inscricoes.length,
+    totalOrigem: todas.length,
     aMover,
     confirmadasAMover,
     listaEsperaAMover: aMover.length - confirmadasAMover,
@@ -69,11 +104,15 @@ function resumir({ destino, inscricoes, noDestino, confirmadasDestino, outras })
     vagasDestino: destino.semLimiteVagas ? null : destino.vagas,
     vagasLivres,
     excedente,
+    restamNaOrigem: restantes.length,
+    confirmadasNaOrigem,
+    esperaNaOrigem,
+    promoveriaNaOrigem,
   };
 }
 
-async function previa(edicaoId, origemId, destinoId) {
-  const dados = await carregar(prisma, edicaoId, origemId, destinoId);
+async function previa(edicaoId, origemId, destinoId, inscricaoIds) {
+  const dados = await carregar(prisma, edicaoId, origemId, destinoId, inscricaoIds);
   const { aMover, ...resumo } = resumir(dados);
   return {
     origem: { id: dados.origem.id, nome: dados.origem.nome },
@@ -88,8 +127,20 @@ async function previa(edicaoId, origemId, destinoId) {
 // origem. Se o total de confirmados passa das vagas, `ignorarLimite`
 // (obrigatório nesse caso) decide: true mantém todos confirmados; false manda
 // o excedente — os últimos da fila — para a lista de espera.
-async function transferir(edicaoId, origemId, destinoId, { ignorarLimite, avisarPorEmail = true, excluirOrigem = false }) {
-  const dados = await carregar(prisma, edicaoId, origemId, destinoId);
+// Com `inscricaoIds`, move só essas inscrições (dividir turma); nesse caso
+// `promoverListaEspera` decide se a lista de espera da origem é chamada para
+// as vagas que ficaram livres.
+async function transferir(
+  edicaoId,
+  origemId,
+  destinoId,
+  { inscricaoIds, ignorarLimite, avisarPorEmail = true, excluirOrigem = false, promoverListaEspera = false }
+) {
+  if (inscricaoIds && excluirOrigem) {
+    throw new ErroHttp(400, "A transferência parcial não exclui a atividade de origem.");
+  }
+
+  const dados = await carregar(prisma, edicaoId, origemId, destinoId, inscricaoIds);
   const resumo = resumir(dados);
 
   if (resumo.excedente > 0 && typeof ignorarLimite !== "boolean") {
@@ -106,7 +157,7 @@ async function transferir(edicaoId, origemId, destinoId, { ignorarLimite, avisar
         where: { atividadeId: destinoId, status: "CONFIRMADA" },
       });
       const movidas = [];
-      let jaNoDestino = 0;
+      const removidas = [];
 
       // Confirmadas primeiro (fila por createdAt) — o excedente, se não
       // ignorar o limite, cai nas últimas.
@@ -126,7 +177,7 @@ async function transferir(edicaoId, origemId, destinoId, { ignorarLimite, avisar
             });
           }
           await tx.inscricaoAtividade.delete({ where: { id: inscricao.id } });
-          jaNoDestino += 1;
+          removidas.push(inscricao.id);
           continue;
         }
 
@@ -139,7 +190,31 @@ async function transferir(edicaoId, origemId, destinoId, { ignorarLimite, avisar
           }
         }
         await tx.inscricaoAtividade.update({ where: { id: inscricao.id }, data: { atividadeId: destinoId, status } });
-        movidas.push({ usuario: inscricao.usuario, status });
+        movidas.push({ id: inscricao.id, usuario: inscricao.usuario, status });
+      }
+
+      // Só na parcial: quem saiu liberou vaga na origem. Sem limite de vagas
+      // não há vaga a liberar, então a lista de espera de lá (que só existe se
+      // a organização colocou alguém nela à mão) fica como está.
+      const promovidas = [];
+      if (promoverListaEspera && dados.parcial && !origem.semLimiteVagas) {
+        const confirmadasOrigem = await tx.inscricaoAtividade.count({
+          where: { atividadeId: origemId, status: "CONFIRMADA" },
+        });
+        const vagasLivresOrigem = Math.max(0, origem.vagas - confirmadasOrigem);
+        if (vagasLivresOrigem > 0) {
+          const proximas = await tx.inscricaoAtividade.findMany({
+            where: { atividadeId: origemId, status: "LISTA_ESPERA" },
+            orderBy: { createdAt: "asc" },
+            take: vagasLivresOrigem,
+            select: { id: true },
+          });
+          if (proximas.length > 0) {
+            const ids = proximas.map((proxima) => proxima.id);
+            await tx.inscricaoAtividade.updateMany({ where: { id: { in: ids } }, data: { status: "CONFIRMADA" } });
+            promovidas.push(...ids);
+          }
+        }
       }
 
       if (excluirOrigem) {
@@ -147,7 +222,7 @@ async function transferir(edicaoId, origemId, destinoId, { ignorarLimite, avisar
         await tx.atividade.delete({ where: { id: origemId } });
       }
 
-      return { movidas, jaNoDestino };
+      return { movidas, removidas, promovidas };
     },
     { timeout: 120000 }
   );
@@ -160,7 +235,11 @@ async function transferir(edicaoId, origemId, destinoId, { ignorarLimite, avisar
     transferidas: resultado.movidas.length,
     confirmadas: resultado.movidas.filter((item) => item.status === "CONFIRMADA").length,
     listaEspera: resultado.movidas.filter((item) => item.status === "LISTA_ESPERA").length,
-    jaNoDestino: resultado.jaNoDestino,
+    jaNoDestino: resultado.removidas.length,
+    movidas: resultado.movidas.map(({ id, status }) => ({ id, status })),
+    removidas: resultado.removidas,
+    promovidas: resultado.promovidas,
+    destino: { id: destino.id, nome: destino.nome },
     origemExcluida: excluirOrigem,
     emailsEmFila: avisarPorEmail ? resultado.movidas.length : 0,
   };
