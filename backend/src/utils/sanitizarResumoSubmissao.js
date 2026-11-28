@@ -9,8 +9,10 @@ const { DOMPurify, janela } = criarPurificador();
 const TAMANHO_MAX_ENTRADA = 3_000_000;
 // Limite é só do TEXTO visível, sem contar tags/atributos de outros
 // elementos — uma imagem embutida como data URI facilmente passa de 100 mil
-// caracteres sozinha, e isso não é "texto que a pessoa escreveu".
-const TAMANHO_MAX_TEXTO = 50_000;
+// caracteres sozinha, e isso não é "texto que a pessoa escreveu". Subiu de
+// 50 mil para 60 mil por causa de resumos expandidos longos da V edição (o
+// maior importado tem ~48 mil; um de 53 mil barrava na importação).
+const TAMANHO_MAX_TEXTO = 60_000;
 const MAX_IMAGENS = 15;
 const MAX_CELULAS = 500;
 
