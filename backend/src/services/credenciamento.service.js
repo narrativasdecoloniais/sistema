@@ -5,6 +5,7 @@ const ErroHttp = require("../utils/erroHttp");
 const { agoraIngenuo, hojeIngenuo, ingenuoDe } = require("../utils/horarioBrasilia");
 const inscricoesService = require("./inscricoes.service");
 const storageService = require("./storage.service");
+const promocaoListaEspera = require("./promocaoListaEspera.service");
 
 // Credenciamento geral (uma vez no evento) e presença em atividades que
 // exigem inscrição. Pelo QR code, o participante logado lê um token secreto
@@ -245,7 +246,10 @@ async function registrarPresenca(usuarioId, token, { inscrever = false, trocar =
   const janela = janelaAtividade(atividade);
   if (!janela.aberta) throw new ErroHttp(409, janela.mensagem);
 
-  return prisma.$transaction(async (tx) => {
+  // Trocar de atividade libera vaga na que foi cancelada: os ids promovidos
+  // saem da transação por aqui para o aviso ir só depois do commit.
+  const promovidas = [];
+  const resultado = await prisma.$transaction(async (tx) => {
     let inscricao = await tx.inscricaoAtividade.findUnique({
       where: { usuarioId_atividadeId: { usuarioId, atividadeId: atividade.id } },
     });
@@ -262,7 +266,10 @@ async function registrarPresenca(usuarioId, token, { inscrever = false, trocar =
         if (!trocar) {
           throw new ErroHttp(409, `Você está inscrito(a) em "${conflitantes[0].atividade.nome}" no mesmo horário. Confirme a troca de atividade.`);
         }
-        for (const item of conflitantes) await inscricoesService.promoverAoCancelar(tx, item.id);
+        for (const item of conflitantes) {
+          const { promovida } = await inscricoesService.promoverAoCancelar(tx, item.id);
+          if (promovida) promovidas.push(promovida.id);
+        }
       }
 
       const status = await inscricoesService.statusParaNovaInscricao(tx, atividade);
@@ -294,6 +301,9 @@ async function registrarPresenca(usuarioId, token, { inscrever = false, trocar =
       mensagem: novaInscricao ? "Inscrição feita e presença registrada." : "Presença registrada.",
     };
   });
+
+  promocaoListaEspera.avisar(promovidas);
+  return resultado;
 }
 
 // Sem credenciar — quem está só na lista de espera ainda não teve a presença validada.

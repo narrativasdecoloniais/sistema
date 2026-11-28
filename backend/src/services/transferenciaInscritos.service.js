@@ -4,6 +4,7 @@ const atividadesService = require("./atividades.service");
 const emailService = require("./email.service");
 const emailTransferenciaInscricao = require("./emailTransferenciaInscricao.service");
 const { haSobreposicao } = require("./inscricoes.service");
+const promocaoListaEspera = require("./promocaoListaEspera.service");
 
 const INTERVALO_EMAIL_MS = 600;
 const ordemStatus = (inscricao) => (inscricao.status === "CONFIRMADA" ? 0 : 1);
@@ -45,12 +46,17 @@ async function carregar(db, edicaoId, origemId, destinoId, inscricaoIds) {
 
   const usuarioIds = inscricoes.map((inscricao) => inscricao.usuarioId);
 
-  const [noDestino, confirmadasDestino, outras] = await Promise.all([
+  const [noDestino, confirmadasDestino, esperaDestino, outras] = await Promise.all([
     db.inscricaoAtividade.findMany({
       where: { atividadeId: destinoId, usuarioId: { in: usuarioIds } },
       select: { usuarioId: true, presencaEm: true },
     }),
     db.inscricaoAtividade.count({ where: { atividadeId: destinoId, status: "CONFIRMADA" } }),
+    db.inscricaoAtividade.findMany({
+      where: { atividadeId: destinoId, status: "LISTA_ESPERA" },
+      select: { id: true, createdAt: true },
+      orderBy: { createdAt: "asc" },
+    }),
     db.inscricaoAtividade.findMany({
       where: { usuarioId: { in: usuarioIds }, atividadeId: { notIn: [origemId, destinoId] }, atividade: { edicaoId } },
       select: { usuarioId: true, atividade: { select: { inicioAtividade: true, fimAtividade: true } } },
@@ -65,17 +71,33 @@ async function carregar(db, edicaoId, origemId, destinoId, inscricaoIds) {
     parcial: Boolean(inscricaoIds),
     noDestino,
     confirmadasDestino,
+    esperaDestino,
     outras,
   };
 }
 
-function resumir({ origem, destino, inscricoes, todas, parcial, noDestino, confirmadasDestino, outras }) {
+function resumir({ origem, destino, inscricoes, todas, parcial, noDestino, confirmadasDestino, esperaDestino, outras }) {
   const usuariosNoDestino = new Set(noDestino.map((item) => item.usuarioId));
   const aMover = inscricoes.filter((inscricao) => !usuariosNoDestino.has(inscricao.usuarioId));
   const confirmadasAMover = aMover.filter((inscricao) => inscricao.status === "CONFIRMADA").length;
 
   const vagasLivres = destino.semLimiteVagas ? null : Math.max(0, destino.vagas - confirmadasDestino);
   const excedente = vagasLivres === null ? 0 : Math.max(0, confirmadasAMover - vagasLivres);
+
+  // Fila do destino depois da mudança: quem chega em lista de espera mais quem
+  // já esperava lá, por ordem de inscrição. As vagas que sobrarem depois dos
+  // confirmados são preenchidas nessa ordem.
+  const vagasAposConfirmadas = vagasLivres === null ? null : Math.max(0, vagasLivres - confirmadasAMover);
+  const fila = [
+    ...aMover
+      .filter((inscricao) => inscricao.status === "LISTA_ESPERA")
+      .map((inscricao) => ({ createdAt: inscricao.createdAt, transferida: true })),
+    ...esperaDestino.map((inscricao) => ({ createdAt: inscricao.createdAt, transferida: false })),
+  ].sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+  const quantosChamados =
+    vagasAposConfirmadas === null ? fila.length : Math.min(vagasAposConfirmadas, fila.length);
+  const chamados = fila.slice(0, quantosChamados);
+  const esperaViraConfirmada = chamados.filter((item) => item.transferida).length;
 
   const comConflito = new Set(
     outras.filter((outra) => haSobreposicao(outra.atividade, destino)).map((outra) => outra.usuarioId)
@@ -104,6 +126,9 @@ function resumir({ origem, destino, inscricoes, todas, parcial, noDestino, confi
     vagasDestino: destino.semLimiteVagas ? null : destino.vagas,
     vagasLivres,
     excedente,
+    esperaNoDestino: esperaDestino.length,
+    esperaViraConfirmada,
+    jaEsperavamChamados: quantosChamados - esperaViraConfirmada,
     restamNaOrigem: restantes.length,
     confirmadasNaOrigem,
     esperaNaOrigem,
@@ -193,36 +218,31 @@ async function transferir(
         movidas.push({ id: inscricao.id, usuario: inscricao.usuario, status });
       }
 
+      // Refaz a fila do destino: as vagas que sobrarem depois dos confirmados
+      // são preenchidas por ordem de inscrição, juntando quem acabou de chegar
+      // em lista de espera com quem já esperava lá. Sem isso, abrir uma turma
+      // nova para atender a lista de espera deixaria essas pessoas esperando de
+      // novo, com a sala vazia.
+      const promovidasNoDestino = await promocaoListaEspera.promoverNaAtividade(tx, destino);
+      const chamadosNoDestino = new Set(promovidasNoDestino);
+      for (const movida of movidas) {
+        if (chamadosNoDestino.has(movida.id)) movida.status = "CONFIRMADA";
+      }
+
       // Só na parcial: quem saiu liberou vaga na origem. Sem limite de vagas
       // não há vaga a liberar, então a lista de espera de lá (que só existe se
       // a organização colocou alguém nela à mão) fica como está.
-      const promovidas = [];
-      if (promoverListaEspera && dados.parcial && !origem.semLimiteVagas) {
-        const confirmadasOrigem = await tx.inscricaoAtividade.count({
-          where: { atividadeId: origemId, status: "CONFIRMADA" },
-        });
-        const vagasLivresOrigem = Math.max(0, origem.vagas - confirmadasOrigem);
-        if (vagasLivresOrigem > 0) {
-          const proximas = await tx.inscricaoAtividade.findMany({
-            where: { atividadeId: origemId, status: "LISTA_ESPERA" },
-            orderBy: { createdAt: "asc" },
-            take: vagasLivresOrigem,
-            select: { id: true },
-          });
-          if (proximas.length > 0) {
-            const ids = proximas.map((proxima) => proxima.id);
-            await tx.inscricaoAtividade.updateMany({ where: { id: { in: ids } }, data: { status: "CONFIRMADA" } });
-            promovidas.push(...ids);
-          }
-        }
-      }
+      const promovidas =
+        promoverListaEspera && dados.parcial && !origem.semLimiteVagas
+          ? await promocaoListaEspera.promoverNaAtividade(tx, origem)
+          : [];
 
       if (excluirOrigem) {
         await atividadesService.validarExclusao(tx, origemId);
         await tx.atividade.delete({ where: { id: origemId } });
       }
 
-      return { movidas, removidas, promovidas };
+      return { movidas, removidas, promovidas, promovidasNoDestino };
     },
     { timeout: 120000 }
   );
@@ -230,18 +250,29 @@ async function transferir(
   if (avisarPorEmail && resultado.movidas.length > 0) {
     enviarAvisos({ edicaoId, origem, destino, movidas: resultado.movidas, origemExcluida: excluirOrigem });
   }
+  // Quem foi transferido já é avisado pelo e-mail de transferência, que leva o
+  // status final. O aviso de promoção vai para quem não entrou na mudança: a
+  // lista de espera chamada na origem e quem já esperava no destino.
+  const idsMovidas = new Set(resultado.movidas.map((movida) => movida.id));
+  const chamadosNoDestino = resultado.promovidasNoDestino.filter((id) => !idsMovidas.has(id));
+  const promovidosAvisados = [...resultado.promovidas, ...chamadosNoDestino];
+  if (avisarPorEmail) promocaoListaEspera.avisar(promovidosAvisados);
 
   return {
     transferidas: resultado.movidas.length,
     confirmadas: resultado.movidas.filter((item) => item.status === "CONFIRMADA").length,
     listaEspera: resultado.movidas.filter((item) => item.status === "LISTA_ESPERA").length,
     jaNoDestino: resultado.removidas.length,
+    // Transferidos que chegaram em espera e foram confirmados pela fila refeita.
+    esperaViraConfirmada: resultado.promovidasNoDestino.filter((id) => idsMovidas.has(id)).length,
+    // Quem já esperava no destino e foi chamado junto.
+    jaEsperavamChamados: chamadosNoDestino.length,
     movidas: resultado.movidas.map(({ id, status }) => ({ id, status })),
     removidas: resultado.removidas,
     promovidas: resultado.promovidas,
     destino: { id: destino.id, nome: destino.nome },
     origemExcluida: excluirOrigem,
-    emailsEmFila: avisarPorEmail ? resultado.movidas.length : 0,
+    emailsEmFila: avisarPorEmail ? resultado.movidas.length + promovidosAvisados.length : 0,
   };
 }
 

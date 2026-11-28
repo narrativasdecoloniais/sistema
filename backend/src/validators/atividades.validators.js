@@ -117,9 +117,16 @@ const transferirInscritosSchema = transferirInscritosPreviaSchema.extend({
   promoverListaEspera: z.boolean().default(false),
 });
 
+const promoverListaEsperaSchema = z.object({
+  // Ausente = chama todo mundo que couber nas vagas livres.
+  quantidade: z.number().int().positive("Informe uma quantidade válida").optional(),
+  avisarPorEmail: z.boolean().default(true),
+});
+
 module.exports = {
   atividadeSchema,
   atividadeHorarioSchema,
   transferirInscritosPreviaSchema,
   transferirInscritosSchema,
+  promoverListaEsperaSchema,
 };

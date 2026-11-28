@@ -2,13 +2,14 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Trash2, ArrowUpCircle, Clock, Mail, ArrowRightLeft } from "lucide-react";
+import { Plus, Trash2, ArrowUpCircle, Clock, Mail, ArrowRightLeft, CheckCircle2 } from "lucide-react";
 import Botao from "@/components/forms/Botao";
 import Modal from "./Modal";
 import ModalConfirmacao from "./ModalConfirmacao";
 import InscricaoAtividadeForm from "./InscricaoAtividadeForm";
 import EnviarEmailModal from "./EnviarEmailModal";
 import ModalTransferirInscritos from "./ModalTransferirInscritos";
+import ModalConfirmarInscricoes from "./ModalConfirmarInscricoes";
 import CampoTexto from "./CampoTexto";
 import CartoesContadores from "./CartoesContadores";
 import CabecalhoTabela, { CelulaSelecao, LinhaSemResultado } from "./CabecalhoTabela";
@@ -122,6 +123,7 @@ export default function InscricoesAtividadePainel({
   const [excluindoLote, setExcluindoLote] = useState(false);
   const [enviandoEmail, setEnviandoEmail] = useState(false);
   const [transferindo, setTransferindo] = useState(false);
+  const [confirmandoSelecionadas, setConfirmandoSelecionadas] = useState(false);
   const inscricoesFiltradas = tabela.linhasVisiveis;
   // Só sugere a atividade no modal de adicionar quando exatamente uma está filtrada.
   const atividadesFiltradas = tabela.filtros.atividade || [];
@@ -228,6 +230,13 @@ export default function InscricoesAtividadePainel({
   }, [enviandoEmail, inscricoes, selecao.selecionados]);
 
   const idsSelecionados = useMemo(() => [...selecao.selecionados], [selecao.selecionados]);
+  const inscricoesSelecionadas = useMemo(
+    () => inscricoes.filter((inscricao) => selecao.selecionados.has(inscricao.id)),
+    [inscricoes, selecao.selecionados]
+  );
+  const emEsperaSelecionadas = inscricoesSelecionadas.filter(
+    (inscricao) => inscricao.status === "LISTA_ESPERA"
+  ).length;
 
   // A transferência parcial sai sempre de uma atividade só: a seleção pode
   // misturar atividades (sem filtro), e aí não há origem definida.
@@ -310,6 +319,20 @@ export default function InscricoesAtividadePainel({
                 <BotaoAcaoTabela onClick={() => setEnviandoEmail(true)}>
                   <Mail size={16} strokeWidth={1.5} aria-hidden="true" />
                   Enviar e-mail ({selecao.quantidade})
+                </BotaoAcaoTabela>
+              )}
+              {selecao.quantidade > 0 && (
+                <BotaoAcaoTabela
+                  onClick={() => setConfirmandoSelecionadas(true)}
+                  disabled={emEsperaSelecionadas === 0}
+                  title={
+                    emEsperaSelecionadas > 0
+                      ? "Tirar da lista de espera e confirmar"
+                      : "Nenhuma das selecionadas está em lista de espera"
+                  }
+                >
+                  <CheckCircle2 size={16} strokeWidth={1.5} aria-hidden="true" />
+                  Confirmar ({emEsperaSelecionadas})
                 </BotaoAcaoTabela>
               )}
               {selecao.quantidade > 0 && (
@@ -423,6 +446,25 @@ export default function InscricoesAtividadePainel({
           destinatarios={destinatariosEmail}
           onFechar={() => setEnviandoEmail(false)}
           onEnviado={selecao.limpar}
+        />
+      )}
+
+      {confirmandoSelecionadas && (
+        <ModalConfirmarInscricoes
+          edicaoId={edicaoId}
+          todas={inscricoes}
+          selecionadas={inscricoesSelecionadas}
+          atividades={atividades}
+          onCancelar={() => setConfirmandoSelecionadas(false)}
+          onConcluir={(resultado) => {
+            const promovidas = new Set(resultado.promovidas || []);
+            setInscricoes((atual) =>
+              atual.map((item) => (promovidas.has(item.id) ? { ...item, status: "CONFIRMADA" } : item))
+            );
+            setConfirmandoSelecionadas(false);
+            selecao.limpar();
+            router.refresh();
+          }}
         />
       )}
 

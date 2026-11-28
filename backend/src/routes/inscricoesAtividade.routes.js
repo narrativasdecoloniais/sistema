@@ -13,6 +13,11 @@ router.post(
   autorizarSecao("INSCRICOES_ATIVIDADES"),
   inscricoesAtividadeController.excluirEmLote
 );
+router.post(
+  "/confirmacao-em-lote",
+  autorizarSecao("INSCRICOES_ATIVIDADES"),
+  inscricoesAtividadeController.confirmarEmLote
+);
 router.patch("/:id", autorizarSecao("INSCRICOES_ATIVIDADES"), inscricoesAtividadeController.atualizar);
 router.delete("/:id", autorizarSecao("INSCRICOES_ATIVIDADES"), inscricoesAtividadeController.excluir);
 

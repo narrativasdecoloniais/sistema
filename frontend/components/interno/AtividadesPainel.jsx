@@ -8,6 +8,7 @@ import Modal from "./Modal";
 import ModalConfirmacao from "./ModalConfirmacao";
 import ModalDuplicarAtividade from "./ModalDuplicarAtividade";
 import ModalTransferirInscritos from "./ModalTransferirInscritos";
+import ModalPromoverListaEspera from "./ModalPromoverListaEspera";
 import AtividadeForm from "./AtividadeForm";
 import CabecalhoTabela, { LinhaSemResultado } from "./CabecalhoTabela";
 import BotaoExportarTabela from "./BotaoExportarTabela";
@@ -67,6 +68,7 @@ export default function AtividadesPainel({ edicaoId, atividadesIniciais, tiposAt
   const [duplicataCriada, setDuplicataCriada] = useState(null);
   // { atividade, excluirOrigem } — inscritos indo para outra atividade.
   const [transferindo, setTransferindo] = useState(null);
+  const [promovendo, setPromovendo] = useState(null);
   const tabela = useTabela(atividades, COLUNAS);
 
   function abrirCriacao() {
@@ -84,7 +86,42 @@ export default function AtividadesPainel({ edicaoId, atividadesIniciais, tiposAt
     setAtividadeEmEdicao(null);
   }
 
+  // Aumentar vagas (ou tirar o limite) não promove ninguém sozinho: se a
+  // atividade tem gente esperando e agora cabe, a organização decide no modal.
+  async function verificarListaEspera(anterior, atividadeSalva) {
+    if (!anterior) return;
+    const abriuVaga =
+      (atividadeSalva.semLimiteVagas && !anterior.semLimiteVagas) ||
+      (atividadeSalva.exigeInscricao &&
+        !atividadeSalva.semLimiteVagas &&
+        (atividadeSalva.vagas ?? 0) > (anterior.vagas ?? 0));
+    if (!abriuVaga) return;
+
+    try {
+      const { listaEspera } = await apiClient.get(
+        `/edicoes/${edicaoId}/atividades/${atividadeSalva.id}/lista-espera`
+      );
+      if (listaEspera.cabem > 0) {
+        setPromovendo({ atividade: atividadeSalva, listaEspera });
+      }
+    } catch {
+      // consulta auxiliar: se falhar, o salvamento já aconteceu e segue a vida
+    }
+  }
+
+  async function aoPromover() {
+    setPromovendo(null);
+    try {
+      const { atividades: atualizadas } = await apiClient.get(`/edicoes/${edicaoId}/atividades`);
+      setAtividades(atualizadas);
+    } catch {
+      // mantém a lista local; o refresh abaixo recarrega pelo servidor
+    }
+    router.refresh();
+  }
+
   function aoSalvar(atividadeSalva) {
+    const anterior = atividadeEmEdicao;
     setAtividades((atual) => {
       const jaExiste = atual.some((item) => item.id === atividadeSalva.id);
       if (jaExiste) {
@@ -98,6 +135,7 @@ export default function AtividadesPainel({ edicaoId, atividadesIniciais, tiposAt
     });
     fecharModal();
     router.refresh();
+    verificarListaEspera(anterior, atividadeSalva);
   }
 
   function aoDuplicar(atividadeCriada) {
@@ -284,6 +322,16 @@ export default function AtividadesPainel({ edicaoId, atividadesIniciais, tiposAt
           excluirOrigem={transferindo.excluirOrigem}
           onCancelar={() => setTransferindo(null)}
           onConcluir={aoTransferir}
+        />
+      )}
+
+      {promovendo && (
+        <ModalPromoverListaEspera
+          edicaoId={edicaoId}
+          atividade={promovendo.atividade}
+          listaEspera={promovendo.listaEspera}
+          onCancelar={() => setPromovendo(null)}
+          onConcluir={aoPromover}
         />
       )}
 

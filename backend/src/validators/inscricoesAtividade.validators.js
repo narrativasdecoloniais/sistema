@@ -20,8 +20,16 @@ const excluirInscricoesAtividadeEmLoteSchema = z.object({
     .transform((ids) => [...new Set(ids)]),
 });
 
+const confirmarInscricoesAtividadeEmLoteSchema = excluirInscricoesAtividadeEmLoteSchema.extend({
+  // Obrigatório só quando as selecionadas passam das vagas livres (o serviço
+  // valida); o painel calcula antes para perguntar.
+  ignorarLimite: z.boolean().optional(),
+  avisarPorEmail: z.boolean().default(true),
+});
+
 module.exports = {
   criarInscricaoAtividadeSchema,
   atualizarInscricaoAtividadeSchema,
   excluirInscricoesAtividadeEmLoteSchema,
+  confirmarInscricoesAtividadeEmLoteSchema,
 };

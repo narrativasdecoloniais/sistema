@@ -22,6 +22,18 @@ router.post(
   autorizarSecao("ATIVIDADES", "PROGRAMACAO", "INSCRICOES_ATIVIDADES"),
   atividadesController.transferirInscritos
 );
+// Lista de espera: consultar quantos cabem e chamar (ex.: depois de aumentar
+// as vagas). Mexe em inscrições, então vale também para quem só tem essa seção.
+router.get(
+  "/:id/lista-espera",
+  autorizarSecao("ATIVIDADES", "PROGRAMACAO", "INSCRICOES_ATIVIDADES"),
+  atividadesController.listaEsperaDaAtividade
+);
+router.post(
+  "/:id/lista-espera/promover",
+  autorizarSecao("ATIVIDADES", "PROGRAMACAO", "INSCRICOES_ATIVIDADES"),
+  atividadesController.promoverListaEspera
+);
 router.delete("/:id", autorizarSecao("ATIVIDADES", "PROGRAMACAO"), atividadesController.excluir);
 
 module.exports = router;

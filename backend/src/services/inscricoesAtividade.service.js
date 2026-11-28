@@ -1,6 +1,7 @@
 const prisma = require("../config/prisma");
 const ErroHttp = require("../utils/erroHttp");
 const inscricoesService = require("./inscricoes.service");
+const promocaoListaEspera = require("./promocaoListaEspera.service");
 
 const CAMPOS_USUARIO = {
   id: true,
@@ -61,11 +62,95 @@ async function criar({ usuarioId, atividadeId, status }) {
 }
 
 async function atualizarStatus(id, status) {
-  return prisma.inscricaoAtividade.update({
+  const anterior = await prisma.inscricaoAtividade.findUnique({ where: { id }, select: { status: true } });
+  const inscricao = await prisma.inscricaoAtividade.update({
     where: { id },
     data: { status },
     include: INCLUDE_PADRAO,
   });
+  // Sair da lista de espera é notícia para a pessoa — mesmo aviso das
+  // promoções automáticas. O caminho contrário não dispara nada.
+  if (anterior?.status === "LISTA_ESPERA" && status === "CONFIRMADA") {
+    promocaoListaEspera.avisar([id]);
+  }
+  return inscricao;
+}
+
+// Confirma em lote as selecionadas que estão em lista de espera (tudo ou nada
+// numa transação). Promove exatamente quem a organização escolheu, não os
+// primeiros da fila: é uma ação manual e explícita. Quando as escolhidas
+// passam das vagas livres, `ignorarLimite` é obrigatório — como na
+// transferência de inscritos.
+async function confirmarEmLote(edicaoId, ids, { ignorarLimite, avisarPorEmail = true }) {
+  const inscricoes = await prisma.inscricaoAtividade.findMany({
+    where: { id: { in: ids }, atividade: { edicaoId } },
+    include: { atividade: true },
+    orderBy: { createdAt: "asc" },
+  });
+  if (inscricoes.length !== ids.length) {
+    throw new ErroHttp(404, "Uma ou mais inscrições não foram encontradas nesta edição.");
+  }
+
+  const naEspera = inscricoes.filter((inscricao) => inscricao.status === "LISTA_ESPERA");
+  const jaConfirmadas = inscricoes.length - naEspera.length;
+  if (naEspera.length === 0) {
+    return { promovidas: [], jaConfirmadas, naoCouberam: 0, emailsEmFila: 0 };
+  }
+
+  const porAtividade = new Map();
+  for (const inscricao of naEspera) {
+    const grupo = porAtividade.get(inscricao.atividadeId) || { atividade: inscricao.atividade, escolhidas: [] };
+    grupo.escolhidas.push(inscricao);
+    porAtividade.set(inscricao.atividadeId, grupo);
+  }
+
+  if (ignorarLimite !== true) {
+    let excedente = 0;
+    for (const { atividade, escolhidas } of porAtividade.values()) {
+      if (atividade.semLimiteVagas) continue;
+      const confirmadas = await prisma.inscricaoAtividade.count({
+        where: { atividadeId: atividade.id, status: "CONFIRMADA" },
+      });
+      excedente += Math.max(0, escolhidas.length - Math.max(0, atividade.vagas - confirmadas));
+    }
+    if (excedente > 0 && typeof ignorarLimite !== "boolean") {
+      throw new ErroHttp(
+        400,
+        "Não há vagas livres para todas as inscrições selecionadas. Informe se o limite de vagas deve ser ignorado."
+      );
+    }
+  }
+
+  const promovidas = await prisma.$transaction(
+    async (tx) => {
+      const confirmadasAgora = [];
+      for (const { atividade, escolhidas } of porAtividade.values()) {
+        let limite = escolhidas.length;
+        if (!atividade.semLimiteVagas && ignorarLimite !== true) {
+          const confirmadas = await tx.inscricaoAtividade.count({
+            where: { atividadeId: atividade.id, status: "CONFIRMADA" },
+          });
+          limite = Math.min(limite, Math.max(0, atividade.vagas - confirmadas));
+        }
+        const alvo = escolhidas.slice(0, limite).map((inscricao) => inscricao.id);
+        if (alvo.length > 0) {
+          await tx.inscricaoAtividade.updateMany({ where: { id: { in: alvo } }, data: { status: "CONFIRMADA" } });
+          confirmadasAgora.push(...alvo);
+        }
+      }
+      return confirmadasAgora;
+    },
+    { timeout: 60000 }
+  );
+
+  if (avisarPorEmail) promocaoListaEspera.avisar(promovidas);
+
+  return {
+    promovidas,
+    jaConfirmadas,
+    naoCouberam: naEspera.length - promovidas.length,
+    emailsEmFila: avisarPorEmail ? promovidas.length : 0,
+  };
 }
 
 // Promove automaticamente o próximo da lista de espera, mesmo comportamento
@@ -86,4 +171,4 @@ async function excluirEmLote(edicaoId, ids) {
   return inscricoesService.cancelarInscricoesAtividadeComPromocao(ids);
 }
 
-module.exports = { listarPorEdicao, buscarPorId, criar, atualizarStatus, excluir, excluirEmLote };
+module.exports = { listarPorEdicao, buscarPorId, criar, atualizarStatus, excluir, excluirEmLote, confirmarEmLote };

@@ -93,6 +93,11 @@ export default function ModalTransferirInscritos({
       );
       const partes = [`${plural(resultado.transferidas, "inscrição transferida", "inscrições transferidas")}`];
       if (resultado.listaEspera > 0) partes.push(`${resultado.listaEspera} na lista de espera`);
+      if (resultado.jaEsperavamChamados > 0) {
+        partes.push(
+          `${plural(resultado.jaEsperavamChamados, "pessoa chamada", "pessoas chamadas")} da lista de espera de ${previa.destino.nome}`
+        );
+      }
       if (resultado.promovidas?.length > 0) {
         partes.push(
           `${plural(resultado.promovidas.length, "pessoa saiu", "pessoas saíram")} da lista de espera de ${atividade.nome}`
@@ -164,12 +169,33 @@ export default function ModalTransferirInscritos({
               ) : (
                 <>
                   <strong>{plural(previa.total - previa.jaNoDestino, "inscrição será movida", "inscrições serão movidas")}</strong>{" "}
-                  ({previa.confirmadasAMover} confirmadas, {previa.listaEsperaAMover} em lista de espera). Quem
-                  estava na lista de espera continua nela.
+                  ({previa.confirmadasAMover} confirmadas e {previa.listaEsperaAMover} em lista de espera hoje).
+                  No destino, as vagas são distribuídas por ordem de inscrição: primeiro quem já estava
+                  confirmado, depois a lista de espera.
                 </>
               )}
             </p>
             <ul className={styles.avisos}>
+              {previa.esperaViraConfirmada > 0 && (
+                <li>
+                  {plural(previa.esperaViraConfirmada, "pessoa que está", "pessoas que estão")} em lista de
+                  espera {previa.esperaViraConfirmada === 1 ? "será confirmada" : "serão confirmadas"} no
+                  destino, porque há vaga.
+                </li>
+              )}
+              {previa.listaEsperaAMover - previa.esperaViraConfirmada > 0 && (
+                <li>
+                  {plural(previa.listaEsperaAMover - previa.esperaViraConfirmada, "pessoa continua", "pessoas continuam")}{" "}
+                  em lista de espera no destino.
+                </li>
+              )}
+              {previa.jaEsperavamChamados > 0 && (
+                <li>
+                  {plural(previa.jaEsperavamChamados, "pessoa que já esperava", "pessoas que já esperavam")} em{" "}
+                  {previa.destino.nome} {previa.jaEsperavamChamados === 1 ? "também será chamada" : "também serão chamadas"},
+                  por ordem de inscrição.
+                </li>
+              )}
               {parcial && (
                 <li>
                   Continuam em {atividade.nome}: {plural(previa.restamNaOrigem, "inscrição", "inscrições")} (
@@ -238,7 +264,8 @@ export default function ModalTransferirInscritos({
                 />
                 <p className={styles.apoio}>
                   Sem marcar, as vagas ficam abertas e ninguém muda de status. Quem for chamado passa a
-                  confirmado sem receber aviso por e-mail.
+                  confirmado e recebe o aviso de saída da lista de espera, junto com a opção de e-mail
+                  abaixo.
                 </p>
               </div>
             )}

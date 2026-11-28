@@ -1,5 +1,6 @@
 const prisma = require("../config/prisma");
 const ErroHttp = require("../utils/erroHttp");
+const promocaoListaEspera = require("./promocaoListaEspera.service");
 
 async function buscarInscricaoEdicao(usuarioId, edicaoId) {
   return prisma.inscricaoEdicao.findUnique({
@@ -209,7 +210,10 @@ async function promoverAoCancelar(tx, inscricaoAtividadeId) {
 }
 
 async function cancelarInscricaoAtividadeComPromocao(inscricaoAtividadeId) {
-  return prisma.$transaction((tx) => promoverAoCancelar(tx, inscricaoAtividadeId));
+  const resultado = await prisma.$transaction((tx) => promoverAoCancelar(tx, inscricaoAtividadeId));
+  // Quem é chamado da fila precisa saber: o aviso sai depois do commit.
+  if (resultado.promovida) promocaoListaEspera.avisar([resultado.promovida.id]);
+  return resultado;
 }
 
 // Exclusão em lote do admin: tudo ou nada numa transação, promovendo a lista
@@ -217,7 +221,7 @@ async function cancelarInscricaoAtividadeComPromocao(inscricaoAtividadeId) {
 // primeiro pra não promover alguém que também está sendo excluído. Devolve os
 // ids promovidos, pro painel atualizar o status sem recarregar a lista inteira.
 async function cancelarInscricoesAtividadeComPromocao(ids) {
-  return prisma.$transaction(
+  const resultado = await prisma.$transaction(
     async (tx) => {
       const inscricoes = await tx.inscricaoAtividade.findMany({
         where: { id: { in: ids } },
@@ -236,22 +240,27 @@ async function cancelarInscricoesAtividadeComPromocao(ids) {
     },
     { timeout: 60000 }
   );
+  promocaoListaEspera.avisar(resultado.promovidas);
+  return resultado;
 }
 
 // Cancela a inscrição geral do usuário numa edição e todas as inscrições em
 // atividades dela, promovendo a lista de espera de cada atividade cancelada.
 async function cancelarInscricaoEdicaoComPromocao(usuarioId, edicaoId) {
-  return prisma.$transaction(async (tx) => {
+  const promovidas = [];
+  await prisma.$transaction(async (tx) => {
     const inscricoesAtividade = await tx.inscricaoAtividade.findMany({
       where: { usuarioId, atividade: { edicaoId } },
     });
 
     for (const inscricao of inscricoesAtividade) {
-      await promoverAoCancelar(tx, inscricao.id);
+      const { promovida } = await promoverAoCancelar(tx, inscricao.id);
+      if (promovida) promovidas.push(promovida.id);
     }
 
     await tx.inscricaoEdicao.delete({ where: { usuarioId_edicaoId: { usuarioId, edicaoId } } });
   });
+  promocaoListaEspera.avisar(promovidas);
 }
 
 async function cancelarInscricaoAtividade(usuarioId, inscricaoAtividadeId) {

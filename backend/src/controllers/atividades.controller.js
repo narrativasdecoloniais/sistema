@@ -5,8 +5,10 @@ const {
   atividadeHorarioSchema,
   transferirInscritosPreviaSchema,
   transferirInscritosSchema,
+  promoverListaEsperaSchema,
 } = require("../validators/atividades.validators");
 const transferenciaInscritosService = require("../services/transferenciaInscritos.service");
+const promocaoListaEsperaService = require("../services/promocaoListaEspera.service");
 const atividadesService = require("../services/atividades.service");
 const edicoesService = require("../services/edicoes.service");
 const tiposAtividadeService = require("../services/tiposAtividade.service");
@@ -123,7 +125,26 @@ const transferirInscritos = asyncHandler(async (req, res) => {
   return res.json({ resultado });
 });
 
+const listaEsperaDaAtividade = asyncHandler(async (req, res) => {
+  await garantirEdicao(req.params.edicaoId);
+  const resumo = await promocaoListaEsperaService.resumoDaAtividade(req.params.edicaoId, req.params.id);
+  return res.json({ listaEspera: resumo });
+});
+
+const promoverListaEspera = asyncHandler(async (req, res) => {
+  await garantirEdicao(req.params.edicaoId);
+  const opcoes = promoverListaEsperaSchema.parse(req.body);
+  const resultado = await promocaoListaEsperaService.promoverDaAtividade(
+    req.params.edicaoId,
+    req.params.id,
+    opcoes
+  );
+  return res.json({ resultado });
+});
+
 module.exports = {
+  listaEsperaDaAtividade,
+  promoverListaEspera,
   listar,
   buscarPorId,
   criar,
