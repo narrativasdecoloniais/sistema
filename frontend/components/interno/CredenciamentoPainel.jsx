@@ -9,6 +9,7 @@ import CredenciadosAba from "./CredenciadosAba";
 import CredenciamentoAtividadesAba from "./CredenciamentoAtividadesAba";
 import CredenciamentoQrCodesAba from "./CredenciamentoQrCodesAba";
 import CredenciamentoListasAba from "./CredenciamentoListasAba";
+import CrachaEmailAba from "./CrachaEmailAba";
 import { useToast } from "./ToastProvider";
 import { credenciamentoAdmin } from "@/lib/credenciamento";
 import styles from "./AvaliacaoSubmissoesPainel.module.scss";
@@ -19,13 +20,16 @@ const ABAS = [
   { chave: "credenciados", rotulo: "Credenciados" },
   { chave: "atividades", rotulo: "Atividades" },
   { chave: "qr", rotulo: "QR codes" },
+  { chave: "emailCracha", rotulo: "Crachá por e-mail" },
   { chave: "listas", rotulo: "Listas impressas" },
 ];
 
 // Tela de credenciamento da equipe (seção CREDENCIAMENTO), separada por
 // tarefa: Credenciar (operação no dia — leitor de crachás e busca), Credenciados
 // (tabela), Atividades (presença), QR codes (preparação: cartazes para
-// autocredenciamento) e Listas impressas (PDF de contingência sem internet). Regras em credenciamento.service.js.
+// autocredenciamento), Crachá por e-mail (preparação: manda a cada inscrito o
+// QR do próprio crachá, para a véspera do evento) e Listas impressas (PDF de
+// contingência sem internet). Regras em credenciamento.service.js.
 export default function CredenciamentoPainel({ edicaoId, dadosIniciais }) {
   const router = useRouter();
   const { notificar } = useToast();
@@ -150,6 +154,7 @@ export default function CredenciamentoPainel({ edicaoId, dadosIniciais }) {
           temAtividades={dadosIniciais.atividades.length > 0}
         />
       )}
+      {abaAtiva === "emailCracha" && <CrachaEmailAba edicaoId={edicaoId} />}
       {abaAtiva === "listas" && (
         <CredenciamentoListasAba edicaoId={edicaoId} temAtividades={dadosIniciais.atividades.length > 0} />
       )}

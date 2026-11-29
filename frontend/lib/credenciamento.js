@@ -56,6 +56,7 @@ export function registrarPresencaNaAtividade(token, opcoes = {}) {
 
 // Admin (seção CREDENCIAMENTO)
 const base = (edicaoId) => `/edicoes/${edicaoId}/credenciamento`;
+const baseEmailCracha = (edicaoId) => `/edicoes/${edicaoId}/emails-cracha`;
 
 export const credenciamentoAdmin = {
   // Leitor da equipe: { token } (crachá) ou { usuarioId } (busca), atividadeId? e confirmar?
@@ -91,6 +92,14 @@ export const credenciamentoAdmin = {
       `lista-presenca-${atividade.nome}.pdf`
     );
   },
+  // Crachá por e-mail (QR inline + agenda) — envioCracha.service.js
+  situacaoEmailCracha: (edicaoId) => apiClient.get(baseEmailCracha(edicaoId)),
+  enviarEmailCracha: (edicaoId, dados) => apiClient.post(`${baseEmailCracha(edicaoId)}/envios`, dados),
+  retomarEmailCracha: (edicaoId) => apiClient.post(`${baseEmailCracha(edicaoId)}/retomar`, {}),
+  buscarModeloEmailCracha: (edicaoId) => apiClient.get(`${baseEmailCracha(edicaoId)}/modelo`),
+  salvarModeloEmailCracha: (edicaoId, dados) => apiClient.put(`${baseEmailCracha(edicaoId)}/modelo`, dados),
+  restaurarModeloEmailCracha: (edicaoId) => apiClient.delete(`${baseEmailCracha(edicaoId)}/modelo`),
+  enviarTesteEmailCracha: (edicaoId) => apiClient.post(`${baseEmailCracha(edicaoId)}/modelo/teste`, {}),
 };
 
 // QR code como imagem PNG (data URI). A lib entra sob demanda (admin e crachá).

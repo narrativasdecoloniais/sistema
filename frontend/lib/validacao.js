@@ -4,6 +4,7 @@ import { camposIdentificacao, validarIdentificacao } from "@/lib/identificacao";
 import { idadeEm } from "@/lib/idade";
 import { validarBlocos } from "@/lib/emailResultado";
 import { marcadoresDesconhecidos as marcadoresDesconhecidosApresentacao } from "@/lib/emailApresentacao";
+import { marcadoresDesconhecidos as marcadoresDesconhecidosCracha } from "@/lib/emailCracha";
 import { ESPACO_CODIGO_QR_MM } from "@/lib/certificados";
 
 export const senhaForte = z
@@ -785,6 +786,28 @@ export const modeloEmailApresentacaoSchema = z.object({
     .max(200, "Máximo de 200 caracteres")
     .superRefine(semMarcadorDesconhecido),
   corpo: z.string().trim().min(1, "Informe o texto do e-mail").superRefine(semMarcadorDesconhecido),
+});
+
+// Espelha modeloEmailCrachaSchema de backend/src/validators/emailCracha.validators.js;
+// marcador desconhecido sai inline aqui e vira 400 em emailCracha.service.js.
+function semMarcadorDesconhecidoCracha(valor, ctx) {
+  const desconhecidos = marcadoresDesconhecidosCracha(valor);
+  if (desconhecidos.length > 0) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: `Marcador desconhecido: ${desconhecidos.map((chave) => `{{${chave}}}`).join(", ")}`,
+    });
+  }
+}
+
+export const modeloEmailCrachaSchema = z.object({
+  assunto: z
+    .string()
+    .trim()
+    .min(3, "Informe o assunto")
+    .max(200, "Máximo de 200 caracteres")
+    .superRefine(semMarcadorDesconhecidoCracha),
+  corpo: z.string().trim().min(1, "Informe o texto do e-mail").superRefine(semMarcadorDesconhecidoCracha),
 });
 
 // Espelha modeloCertificadoSchema em backend/src/validators/certificados.validators.js

@@ -2,7 +2,16 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Trash2, ArrowUpCircle, Clock, Mail, ArrowRightLeft, CheckCircle2 } from "lucide-react";
+import {
+  Plus,
+  Trash2,
+  ArrowUpCircle,
+  Clock,
+  Mail,
+  ArrowRightLeft,
+  CheckCircle2,
+  UserMinus,
+} from "lucide-react";
 import Botao from "@/components/forms/Botao";
 import Modal from "./Modal";
 import ModalConfirmacao from "./ModalConfirmacao";
@@ -10,6 +19,7 @@ import InscricaoAtividadeForm from "./InscricaoAtividadeForm";
 import EnviarEmailModal from "./EnviarEmailModal";
 import ModalTransferirInscritos from "./ModalTransferirInscritos";
 import ModalConfirmarInscricoes from "./ModalConfirmarInscricoes";
+import ModalDispensarListaEspera from "./ModalDispensarListaEspera";
 import CampoTexto from "./CampoTexto";
 import CartoesContadores from "./CartoesContadores";
 import CabecalhoTabela, { CelulaSelecao, LinhaSemResultado } from "./CabecalhoTabela";
@@ -124,6 +134,7 @@ export default function InscricoesAtividadePainel({
   const [enviandoEmail, setEnviandoEmail] = useState(false);
   const [transferindo, setTransferindo] = useState(false);
   const [confirmandoSelecionadas, setConfirmandoSelecionadas] = useState(false);
+  const [dispensando, setDispensando] = useState(false);
   const inscricoesFiltradas = tabela.linhasVisiveis;
   // Só sugere a atividade no modal de adicionar quando exatamente uma está filtrada.
   const atividadesFiltradas = tabela.filtros.atividade || [];
@@ -237,6 +248,16 @@ export default function InscricoesAtividadePainel({
   const emEsperaSelecionadas = inscricoesSelecionadas.filter(
     (inscricao) => inscricao.status === "LISTA_ESPERA"
   ).length;
+  // Dispensar da espera só vale para uma seleção inteira em lista de espera e
+  // sem presença registrada — presença é base de certificado. Com confirmadas
+  // na seleção, o caminho é a exclusão em lote, que libera vaga e promove a fila.
+  const comPresencaSelecionadas = inscricoesSelecionadas.filter(
+    (inscricao) => inscricao.presencaEm
+  ).length;
+  const podeDispensar =
+    selecao.quantidade > 0 &&
+    emEsperaSelecionadas === selecao.quantidade &&
+    comPresencaSelecionadas === 0;
 
   // A transferência parcial sai sempre de uma atividade só: a seleção pode
   // misturar atividades (sem filtro), e aí não há origem definida.
@@ -333,6 +354,22 @@ export default function InscricoesAtividadePainel({
                 >
                   <CheckCircle2 size={16} strokeWidth={1.5} aria-hidden="true" />
                   Confirmar ({emEsperaSelecionadas})
+                </BotaoAcaoTabela>
+              )}
+              {selecao.quantidade > 0 && (
+                <BotaoAcaoTabela
+                  onClick={() => setDispensando(true)}
+                  disabled={!podeDispensar}
+                  title={
+                    podeDispensar
+                      ? "Tirar da lista de espera e convidar a escolher outra atividade"
+                      : comPresencaSelecionadas > 0
+                        ? "Há inscrições selecionadas com presença registrada"
+                        : "Selecione só inscrições em lista de espera para dispensar"
+                  }
+                >
+                  <UserMinus size={16} strokeWidth={1.5} aria-hidden="true" />
+                  Dispensar da espera ({emEsperaSelecionadas})
                 </BotaoAcaoTabela>
               )}
               {selecao.quantidade > 0 && (
@@ -462,6 +499,22 @@ export default function InscricoesAtividadePainel({
               atual.map((item) => (promovidas.has(item.id) ? { ...item, status: "CONFIRMADA" } : item))
             );
             setConfirmandoSelecionadas(false);
+            selecao.limpar();
+            router.refresh();
+          }}
+        />
+      )}
+
+      {dispensando && (
+        <ModalDispensarListaEspera
+          edicaoId={edicaoId}
+          selecionadas={inscricoesSelecionadas}
+          atividades={atividades}
+          onCancelar={() => setDispensando(false)}
+          onConcluir={({ ids }) => {
+            const removidas = new Set(ids);
+            setInscricoes((atual) => atual.filter((item) => !removidas.has(item.id)));
+            setDispensando(false);
             selecao.limpar();
             router.refresh();
           }}
