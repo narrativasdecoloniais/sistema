@@ -734,15 +734,51 @@ async function projetarPessoa(usuario) {
   };
 }
 
+// Token do crachá da pessoa, criado na hora se ela nunca abriu o crachá (a
+// maioria dos inscritos) e rotacionado com { novo: true }. Único no sistema e
+// válido em todas as edições. Usado pelo próprio crachá e pelo envio do crachá
+// por e-mail (envioCracha.service.js).
+async function garantirTokenCracha(usuarioId, { novo = false, tokenAtual } = {}) {
+  if (tokenAtual && !novo) return tokenAtual;
+  if (tokenAtual === undefined) {
+    const usuario = await prisma.usuario.findUnique({ where: { id: usuarioId }, select: { tokenCracha: true } });
+    if (!usuario) throw new ErroHttp(404, "Conta não encontrada.");
+    if (usuario.tokenCracha && !novo) return usuario.tokenCracha;
+  }
+  const token = gerarToken("c", 18);
+  await prisma.usuario.update({ where: { id: usuarioId }, data: { tokenCracha: token } });
+  return token;
+}
+
+// Versão em lote para o envio em massa: uma consulta e um update só para quem
+// ainda não tem token. Devolve Map<usuarioId, token>. Uma falha isolada (ex.:
+// colisão do unique) não derruba o lote — aquele id fica fora do Map e o
+// chamador registra o erro na linha dele.
+async function garantirTokensCracha(usuarioIds) {
+  const usuarios = await prisma.usuario.findMany({
+    where: { id: { in: usuarioIds } },
+    select: { id: true, tokenCracha: true },
+  });
+  const tokens = new Map();
+  for (const usuario of usuarios) {
+    if (usuario.tokenCracha) {
+      tokens.set(usuario.id, usuario.tokenCracha);
+      continue;
+    }
+    try {
+      tokens.set(usuario.id, await garantirTokenCracha(usuario.id, { tokenAtual: null }));
+    } catch (erro) {
+      console.error(`[credenciamento] falha ao gerar crachá de ${usuario.id}:`, erro.message);
+    }
+  }
+  return tokens;
+}
+
 async function meuCracha(usuarioId, edicao, { novo = false } = {}) {
   const usuario = await prisma.usuario.findUnique({ where: { id: usuarioId }, select: { ...CAMPOS_PESSOA_CRACHA, tokenCracha: true } });
   if (!usuario) throw new ErroHttp(404, "Conta não encontrada.");
 
-  let token = usuario.tokenCracha;
-  if (!token || novo) {
-    token = gerarToken("c", 18);
-    await prisma.usuario.update({ where: { id: usuarioId }, data: { tokenCracha: token } });
-  }
+  const token = await garantirTokenCracha(usuarioId, { novo, tokenAtual: usuario.tokenCracha });
 
   const inscricao = edicao
     ? await prisma.inscricaoEdicao.findUnique({
@@ -851,6 +887,9 @@ module.exports = {
   qrAtividade,
   qrTodasAtividades,
   meuCracha,
+  garantirTokenCracha,
+  garantirTokensCracha,
+  documentoMascarado,
   lerNaEquipe,
   credenciarEmLote,
   registrarPresencasEmLote,

@@ -330,7 +330,7 @@ model Edicao {
   // sempre existe para a organização, mas só chega aos autores e ao público
   // ("3º a apresentar", numeração da lista) com isto ligado; desligado, os
   // trabalhos aparecem por título (utils/ordemApresentacao.js).
-  apresentacaoComOrdem              Boolean   @default(false)
+  apresentacaoComOrdem              Boolean              @default(false)
   // Monitoria (monitoria.service.js): janela de inscrição própria — mesma
   // regra de inscricoesAbertas.js, sem as duas datas fica fechada —, vagas
   // (só informativo, não bloqueia), catálogo de funções que o candidato
@@ -619,6 +619,7 @@ model Edicao {
   avaliadores             AvaliadorEdicao[]
   modelosEmailResultado   ModeloEmailResultado[]
   modeloEmailApresentacao ModeloEmailApresentacao?
+  modeloEmailCracha       ModeloEmailCracha?
   modelosCertificado      ModeloCertificado[]
   certificados            Certificado[]
   membrosEquipe           MembroEquipe[]
@@ -1052,6 +1053,19 @@ model ModeloEmailResultado {
 
 // Texto do aviso de apresentação (apresentacaoSubmissoes.service.js), um por
 // edição; sem registro vale o padrão de emailApresentacao.service.js.
+// Texto do e-mail do crachá virtual, editável pela organização, um por edição.
+// Sem registro vale o padrão de emailCracha.service.js.
+model ModeloEmailCracha {
+  id        String   @id @default(uuid())
+  edicaoId  String   @unique
+  edicao    Edicao   @relation(fields: [edicaoId], references: [id], onDelete: Cascade)
+  assunto   String
+  corpo     String   @db.Text
+  updatedAt DateTime @updatedAt
+
+  @@map("modelos_email_cracha")
+}
+
 model ModeloEmailApresentacao {
   id        String   @id @default(uuid())
   edicaoId  String   @unique
@@ -1288,27 +1302,34 @@ enum StatusInscricaoAtividade {
 // em novas atividades — editar/cancelar a inscrição geral em si continua
 // exigindo login (fora do escopo atual).
 model InscricaoEdicao {
-  id                    String                @id @default(uuid())
-  usuarioId             String
-  usuario               Usuario               @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
-  edicaoId              String
-  edicao                Edicao                @relation(fields: [edicaoId], references: [id], onDelete: Cascade)
-  createdAt             DateTime              @default(now())
+  id                      String                @id @default(uuid())
+  usuarioId               String
+  usuario                 Usuario               @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  edicaoId                String
+  edicao                  Edicao                @relation(fields: [edicaoId], references: [id], onDelete: Cascade)
+  createdAt               DateTime              @default(now())
   // Acessibilidade, respondida pelo participante ao se inscrever (e editável
   // depois). null = sem resposta: inscrição feita pelo admin ou antes da
   // pergunta existir. adaptacoesNecessarias só vem preenchido quando
   // precisaAdaptacao = true.
-  precisaAdaptacao      Boolean?
-  adaptacoesNecessarias String?
+  precisaAdaptacao        Boolean?
+  adaptacoesNecessarias   String?
   // Credenciamento geral (uma vez no evento): pelo QR code geral, pela
   // presença numa atividade, pela equipe ou pelo crachá virtual lido pela
   // equipe. credenciadoPorId com EQUIPE e CRACHA.
-  credenciadoEm         DateTime?
-  credenciamentoOrigem  OrigemCredenciamento?
-  credenciadoPorId      String?
-  credenciadoPor        Usuario?              @relation("CredenciadoPor", fields: [credenciadoPorId], references: [id], onDelete: SetNull)
+  credenciadoEm           DateTime?
+  credenciamentoOrigem    OrigemCredenciamento?
+  credenciadoPorId        String?
+  credenciadoPor          Usuario?              @relation("CredenciadoPor", fields: [credenciadoPorId], references: [id], onDelete: SetNull)
+  // Envio do crachá virtual (QR) + agenda por e-mail, pedido pela organização
+  // (envioCracha.service.js). A fila é "solicitado e ainda não enviado", então
+  // ela sobrevive a restart; "Reenviar" zera enviadoEm/erro e pede de novo.
+  emailCrachaSolicitadoEm DateTime?
+  emailCrachaEnviadoEm    DateTime?
+  emailCrachaErro         String?
 
   @@unique([usuarioId, edicaoId])
+  @@index([edicaoId, emailCrachaSolicitadoEm])
   @@map("inscricoes_edicao")
 }
 

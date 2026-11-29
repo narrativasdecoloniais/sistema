@@ -2,6 +2,7 @@ const prisma = require("../config/prisma");
 const ErroHttp = require("../utils/erroHttp");
 const inscricoesService = require("./inscricoes.service");
 const promocaoListaEspera = require("./promocaoListaEspera.service");
+const emailDispensaListaEspera = require("./emailDispensaListaEspera.service");
 
 const CAMPOS_USUARIO = {
   id: true,
@@ -171,4 +172,73 @@ async function excluirEmLote(edicaoId, ids) {
   return inscricoesService.cancelarInscricoesAtividadeComPromocao(ids);
 }
 
-module.exports = { listarPorEdicao, buscarPorId, criar, atualizarStatus, excluir, excluirEmLote, confirmarEmLote };
+// Dispensa da lista de espera: apaga as inscrições selecionadas e convida cada
+// pessoa, por e-mail, a escolher outra atividade com vaga. Serve para destravar
+// uma fila que não vai andar — a atividade não abrirá vaga e quem espera não
+// procura outra. Só aceita inscrições em LISTA_ESPERA: dispensar uma confirmada
+// seria exclusão com outro nome (e liberaria vaga, promovendo a fila), então é a
+// exclusão em lote que faz isso. A inscrição geral na edição não é tocada.
+async function dispensarListaEsperaEmLote(edicaoId, ids, { avisarPorEmail = true, observacao } = {}) {
+  const inscricoes = await prisma.inscricaoAtividade.findMany({
+    where: { id: { in: ids }, atividade: { edicaoId } },
+    include: {
+      usuario: { select: { nome: true, email: true } },
+      atividade: {
+        select: { id: true, nome: true, local: true, inicioAtividade: true, fimAtividade: true },
+      },
+    },
+    orderBy: { createdAt: "asc" },
+  });
+  if (inscricoes.length !== ids.length) {
+    throw new ErroHttp(404, "Uma ou mais inscrições não foram encontradas nesta edição.");
+  }
+
+  const confirmadas = inscricoes.filter((inscricao) => inscricao.status !== "LISTA_ESPERA").length;
+  if (confirmadas > 0) {
+    throw new ErroHttp(
+      409,
+      "Só inscrições em lista de espera podem ser dispensadas. Para excluir uma inscrição " +
+        "confirmada, use a exclusão em lote."
+    );
+  }
+
+  // Presença registrada é comprovante (base do certificado de presença) — a
+  // equipe valida a presença de quem está na espera sem mudar o status.
+  const comPresenca = inscricoes.filter((inscricao) => inscricao.presencaEm).length;
+  if (comPresenca > 0) {
+    const quantas =
+      comPresenca === 1
+        ? "Uma das inscrições selecionadas já tem presença"
+        : `${comPresenca} das inscrições selecionadas já têm presença`;
+    throw new ErroHttp(409, `${quantas} registrada e não pode ser dispensada.`);
+  }
+
+  // Instantâneo antes de apagar: depois do commit não há como recarregar os
+  // dados do e-mail pelos ids.
+  const paraAvisar = inscricoes.map((inscricao) => ({
+    nome: inscricao.usuario.nome,
+    email: inscricao.usuario.email,
+    edicaoId,
+    atividade: inscricao.atividade,
+    observacao,
+  }));
+
+  // Reusa o cancelamento em lote (tudo ou nada numa transação). Como todas estão
+  // em lista de espera, nenhuma vaga é liberada e nada é promovido.
+  const { excluidas } = await inscricoesService.cancelarInscricoesAtividadeComPromocao(ids);
+
+  if (avisarPorEmail) emailDispensaListaEspera.avisar(paraAvisar);
+
+  return { excluidas, emailsEmFila: avisarPorEmail ? paraAvisar.length : 0 };
+}
+
+module.exports = {
+  listarPorEdicao,
+  buscarPorId,
+  criar,
+  atualizarStatus,
+  excluir,
+  excluirEmLote,
+  confirmarEmLote,
+  dispensarListaEsperaEmLote,
+};

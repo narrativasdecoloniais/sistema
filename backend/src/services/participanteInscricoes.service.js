@@ -3,6 +3,7 @@ const ErroHttp = require("../utils/erroHttp");
 const inscricoesAbertas = require("../utils/inscricoesAbertas");
 const edicoesService = require("./edicoes.service");
 const inscricoesService = require("./inscricoes.service");
+const agendaParticipanteService = require("./agendaParticipante.service");
 
 // Composição self-service sobre a engine edição-agnóstica de
 // inscricoes.service.js — mesma lógica de conflito de horário e vagas/lista
@@ -60,36 +61,13 @@ async function buscarPorId(id) {
 
 // Trabalhos da pessoa (autora ou coautora) vinculados a uma atividade de
 // apresentação nesta edição — mesma regra de Minhas submissões: só depois de
-// "Liberar para os autores" (Edicao.apresentacaoPublicadaEm). Vai para o
-// comprovante de inscrição.
-async function listarApresentacoes(usuarioId, edicao) {
-  if (!edicao?.apresentacaoPublicadaEm) return [];
-
-  const submissoes = await prisma.submissao.findMany({
-    where: {
-      edicaoId: edicao.id,
-      atividadeApresentacaoId: { not: null },
-      autores: { some: { usuarioId } },
-    },
-    select: {
-      id: true,
-      titulo: true,
-      ordemApresentacao: true,
-      atividadeApresentacao: {
-        select: { nome: true, local: true, inicioAtividade: true, fimAtividade: true },
-      },
-    },
-  });
-
-  // Sem a ordem divulgada (Edicao.apresentacaoComOrdem), o comprovante não
-  // mostra "Nº a apresentar" — ver utils/ordemApresentacao.js.
-  return submissoes
-    .sort(
-      (a, b) =>
-        a.atividadeApresentacao.inicioAtividade - b.atividadeApresentacao.inicioAtividade ||
-        (a.ordemApresentacao ?? 0) - (b.ordemApresentacao ?? 0)
-    )
-    .map((submissao) => (edicao.apresentacaoComOrdem ? submissao : { ...submissao, ordemApresentacao: null }));
+// "Liberar para os autores" (Edicao.apresentacaoPublicadaEm).
+//
+// A regra mora em agendaParticipante.service.js, que também monta a agenda dos
+// e-mails (comprovante de inscrição e crachá) — assim a tela e o e-mail nunca
+// divergem sobre o que já pode ser divulgado.
+function listarApresentacoes(usuarioId, edicao) {
+  return agendaParticipanteService.listarApresentacoesDe([usuarioId], edicao).then((mapa) => mapa.get(usuarioId) || []);
 }
 
 async function buscarEstado(usuarioId, edicaoId) {

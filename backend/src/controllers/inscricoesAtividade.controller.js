@@ -5,6 +5,7 @@ const {
   atualizarInscricaoAtividadeSchema,
   excluirInscricoesAtividadeEmLoteSchema,
   confirmarInscricoesAtividadeEmLoteSchema,
+  dispensarInscricoesListaEsperaSchema,
 } = require("../validators/inscricoesAtividade.validators");
 const edicoesService = require("../services/edicoes.service");
 const usuariosService = require("../services/usuarios.service");
@@ -75,4 +76,23 @@ const confirmarEmLote = asyncHandler(async (req, res) => {
   return res.json(resultado);
 });
 
-module.exports = { listar, criar, atualizar, excluir, excluirEmLote, confirmarEmLote };
+const dispensarListaEspera = asyncHandler(async (req, res) => {
+  await garantirEdicao(req.params.edicaoId);
+  const { ids, ...opcoes } = dispensarInscricoesListaEsperaSchema.parse(req.body);
+  const resultado = await inscricoesAtividadeService.dispensarListaEsperaEmLote(
+    req.params.edicaoId,
+    ids,
+    opcoes
+  );
+  return res.json(resultado);
+});
+
+module.exports = {
+  listar,
+  criar,
+  atualizar,
+  excluir,
+  excluirEmLote,
+  confirmarEmLote,
+  dispensarListaEspera,
+};

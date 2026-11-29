@@ -4,6 +4,7 @@ const participanteInscricoesService = require("../services/participanteInscricoe
 const edicoesService = require("../services/edicoes.service");
 const usuariosService = require("../services/usuarios.service");
 const emailService = require("../services/email.service");
+const agendaParticipanteService = require("../services/agendaParticipante.service");
 
 const listar = asyncHandler(async (req, res) => {
   const inscricoes = await participanteInscricoesService.listarParaUsuario(req.usuario.id);
@@ -29,12 +30,14 @@ const inscrever = asyncHandler(async (req, res) => {
   const edicao = await edicoesService.buscarPorId(req.params.edicaoId);
   const inscricoesNovas = resultado.inscricoesAtividade.filter((i) => resultado.novas.includes(i.id));
 
+  // O comprovante leva a agenda COMPLETA da pessoa na edição, não só o que
+  // acabou de mudar — é o documento que ela guarda para o evento.
   if (!resultado.jaEstavaInscrito || inscricoesNovas.length > 0) {
     try {
+      const agenda = await agendaParticipanteService.montarAgendaDeUm(req.usuario.id, edicao);
       await emailService.enviarEmailConfirmacaoInscricao(usuario, {
         edicao,
-        confirmadas: inscricoesNovas.filter((i) => i.status === "CONFIRMADA"),
-        listaEspera: inscricoesNovas.filter((i) => i.status === "LISTA_ESPERA"),
+        ...agenda,
         jaEstavaInscrito: resultado.jaEstavaInscrito,
       });
     } catch (erro) {

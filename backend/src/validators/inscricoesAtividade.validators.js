@@ -27,9 +27,21 @@ const confirmarInscricoesAtividadeEmLoteSchema = excluirInscricoesAtividadeEmLot
   avisarPorEmail: z.boolean().default(true),
 });
 
+// Dispensa da lista de espera: os ids do lote, mais a observação opcional que a
+// organização digita para aquele envio (texto puro — vai escapada no e-mail).
+const dispensarInscricoesListaEsperaSchema = excluirInscricoesAtividadeEmLoteSchema.extend({
+  avisarPorEmail: z.boolean().default(true),
+  observacao: z
+    .string()
+    .trim()
+    .max(500, "A observação deve ter no máximo 500 caracteres")
+    .optional(),
+});
+
 module.exports = {
   criarInscricaoAtividadeSchema,
   atualizarInscricaoAtividadeSchema,
   excluirInscricoesAtividadeEmLoteSchema,
   confirmarInscricoesAtividadeEmLoteSchema,
+  dispensarInscricoesListaEsperaSchema,
 };

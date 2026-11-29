@@ -1,6 +1,7 @@
 const nodemailer = require("nodemailer");
 const env = require("../config/env");
 const escaparHtml = require("../utils/escaparHtml");
+const { avisoAtividade } = require("../utils/avisoAtividade");
 
 // Railway (e a maioria dos PaaS) bloqueia portas de SMTP (25/465/587) no
 // tráfego de saída para prevenir abuso, então em produção o envio precisa
@@ -12,19 +13,49 @@ const escaparHtml = require("../utils/escaparHtml");
 const TENTATIVAS_LIMITE_TAXA = 2;
 const ESPERA_LIMITE_TAXA_MS = 1000;
 
-async function enviarViaResend({ para, assunto, html }, tentativa = 0) {
+// Anexos no formato interno [{ nome, conteudo: Buffer, tipo, cid }]. Com cid, o
+// arquivo é embutido no corpo (<img src="cid:...">) em vez de virar anexo solto
+// — é como o QR do crachá chega a quem abre o e-mail sem internet. Cada
+// transporte traduz para o seu próprio formato.
+function anexosParaResend(anexos) {
+  return anexos.map((anexo) => ({
+    filename: anexo.nome,
+    content: anexo.conteudo.toString("base64"),
+    content_type: anexo.tipo,
+    // content_disposition inline: sem isso o Gmail mostra a imagem no corpo
+    // E um chip de anexo embaixo da mensagem.
+    ...(anexo.cid ? { content_id: anexo.cid, content_disposition: "inline" } : {}),
+  }));
+}
+
+function anexosParaNodemailer(anexos) {
+  return anexos.map((anexo) => ({
+    filename: anexo.nome,
+    content: anexo.conteudo,
+    contentType: anexo.tipo,
+    ...(anexo.cid ? { cid: anexo.cid } : {}),
+  }));
+}
+
+async function enviarViaResend({ para, assunto, html, anexos }, tentativa = 0) {
   const resposta = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
       Authorization: `Bearer ${env.resendApiKey}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ from: env.emailFrom, to: para, subject: assunto, html }),
+    body: JSON.stringify({
+      from: env.emailFrom,
+      to: para,
+      subject: assunto,
+      html,
+      ...(anexos?.length ? { attachments: anexosParaResend(anexos) } : {}),
+    }),
   });
 
   if (resposta.status === 429 && tentativa < TENTATIVAS_LIMITE_TAXA) {
     await new Promise((resolver) => setTimeout(resolver, ESPERA_LIMITE_TAXA_MS * (tentativa + 1)));
-    return enviarViaResend({ para, assunto, html }, tentativa + 1);
+    return enviarViaResend({ para, assunto, html, anexos }, tentativa + 1);
   }
 
   if (!resposta.ok) {
@@ -51,17 +82,23 @@ async function obterTransportadorEthereal() {
   return transportadorEtherealPromise;
 }
 
-async function enviarViaEthereal({ para, assunto, html }) {
+async function enviarViaEthereal({ para, assunto, html, anexos }) {
   const transportador = await obterTransportadorEthereal();
-  const info = await transportador.sendMail({ from: env.emailFrom, to: para, subject: assunto, html });
+  const info = await transportador.sendMail({
+    from: env.emailFrom,
+    to: para,
+    subject: assunto,
+    html,
+    ...(anexos?.length ? { attachments: anexosParaNodemailer(anexos) } : {}),
+  });
   console.log(`[email] "${assunto}" para ${para} — preview: ${nodemailer.getTestMessageUrl(info)}`);
 }
 
-async function enviarEmail({ para, assunto, html }) {
+async function enviarEmail({ para, assunto, html, anexos }) {
   if (env.resendApiKey) {
-    await enviarViaResend({ para, assunto, html });
+    await enviarViaResend({ para, assunto, html, anexos });
   } else {
-    await enviarViaEthereal({ para, assunto, html });
+    await enviarViaEthereal({ para, assunto, html, anexos });
   }
 }
 
@@ -403,52 +440,137 @@ function formatarPeriodoAtividade(inicio, fim) {
 
 const ROTULO_SECAO = `style="margin: 24px 0 8px; font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: ${CORES_EMAIL.barro};"`;
 
-function listaAtividadesHtml(inscricoes, { vazio }) {
-  if (inscricoes.length === 0) return `<p>${vazio}</p>`;
+// Datas do backend são "ingênuas" (horário de Brasília gravado como UTC) — dia
+// e hora formatados em UTC para não deslocar. Mesma regra do comprovante em
+// tela (CartaoInscricaoParticipante.jsx).
+const formatadorHora = new Intl.DateTimeFormat("pt-BR", {
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "UTC",
+});
 
-  const itens = inscricoes
-    .map(
-      (inscricao) => `
-        <li style="margin: 0 0 10px;">
-          <strong>${escaparHtml(inscricao.atividade.nome)}</strong><br />
-          <span style="font-size: 14px;">${formatarPeriodoAtividade(inscricao.atividade.inicioAtividade, inscricao.atividade.fimAtividade)}</span>${
-            inscricao.atividade.destaque && inscricao.atividade.destaqueLocais?.includes("COMPROVANTE")
-              ? `<br /><span style="display: inline-block; margin-top: 4px; font-size: 14px; font-weight: 700; color: ${CORES_EMAIL.barro};">${escaparHtml(inscricao.atividade.destaque)}</span>`
-              : ""
-          }
-        </li>`
-    )
-    .join("");
-
-  return `<ul>${itens}</ul>`;
+function chaveDiaEmail(iso) {
+  return new Date(iso).toISOString().slice(0, 10);
 }
 
+function rotuloDiaEmail(iso) {
+  const texto = new Intl.DateTimeFormat("pt-BR", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  }).format(new Date(iso));
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
+}
+
+function faixaHoraria(inicio, fim) {
+  return `${formatadorHora.format(new Date(inicio))} às ${formatadorHora.format(new Date(fim))}`;
+}
+
+const ROTULO_STATUS = { CONFIRMADA: "Confirmada", LISTA_ESPERA: "Lista de espera" };
+
+function linhaApoio(texto, { destaque = false } = {}) {
+  const cor = destaque ? CORES_EMAIL.barro : CORES_EMAIL.tinta;
+  const peso = destaque ? "700" : "400";
+  return `<br /><span style="font-size: 14px; font-weight: ${peso}; color: ${cor};">${texto}</span>`;
+}
+
+// Avisos da atividade só entram no comprovante quando a organização marcou
+// COMPROVANTE em destaqueLocais (regra única em utils/avisoAtividade.js).
+function avisoComprovante(atividade) {
+  const aviso = avisoAtividade(atividade, "COMPROVANTE");
+  return aviso ? linhaApoio(escaparHtml(aviso), { destaque: true }) : "";
+}
+
+function itemAtividadeHtml(inscricao) {
+  const { atividade } = inscricao;
+  const status = ROTULO_STATUS[inscricao.status];
+  return `
+    <li style="margin: 0 0 12px;">
+      <strong>${escaparHtml(atividade.nome)}</strong>${
+        status
+          ? ` <span style="font-size: 13px; color: ${inscricao.status === "LISTA_ESPERA" ? CORES_EMAIL.ocre : CORES_EMAIL.barro};">· ${status}</span>`
+          : ""
+      }${linhaApoio(faixaHoraria(atividade.inicioAtividade, atividade.fimAtividade))}${
+        atividade.local ? linhaApoio(escaparHtml(atividade.local)) : ""
+      }${avisoComprovante(atividade)}
+    </li>`;
+}
+
+function itemApresentacaoHtml(trabalho) {
+  const atividade = trabalho.atividadeApresentacao;
+  return `
+    <li style="margin: 0 0 12px;">
+      <span style="font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: ${CORES_EMAIL.barro};">Apresentação de trabalho</span><br />
+      <strong>${escaparHtml(trabalho.titulo)}</strong>${linhaApoio(escaparHtml(atividade.nome))}${linhaApoio(
+        faixaHoraria(atividade.inicioAtividade, atividade.fimAtividade)
+      )}${atividade.local ? linhaApoio(escaparHtml(atividade.local)) : ""}${
+        trabalho.ordemApresentacao ? linhaApoio(`${trabalho.ordemApresentacao}º a apresentar`) : ""
+      }
+    </li>`;
+}
+
+// Agenda completa da pessoa na edição: inscrições em atividades (confirmadas e
+// em lista de espera) e apresentações de trabalho juntas, agrupadas por dia e
+// ordenadas por horário — o mesmo arranjo do comprovante em tela. Usada no
+// e-mail de confirmação de inscrição e no e-mail do crachá.
+// `apresentacoes` já chega filtrada pelas regras de divulgação
+// (agendaParticipante.service.js#listarApresentacoesDe).
+function blocoAgendaHtml({ inscricoesAtividade = [], apresentacoes = [], vazio }) {
+  const itens = [
+    ...inscricoesAtividade.map((inscricao) => ({
+      inicio: inscricao.atividade.inicioAtividade,
+      html: itemAtividadeHtml(inscricao),
+    })),
+    ...apresentacoes.map((trabalho) => ({
+      inicio: trabalho.atividadeApresentacao.inicioAtividade,
+      html: itemApresentacaoHtml(trabalho),
+    })),
+  ].sort((a, b) => new Date(a.inicio) - new Date(b.inicio));
+
+  if (itens.length === 0) return vazio ? `<p>${vazio}</p>` : "";
+
+  const dias = [];
+  for (const item of itens) {
+    const chave = chaveDiaEmail(item.inicio);
+    let dia = dias.find((existente) => existente.chave === chave);
+    if (!dia) {
+      dia = { chave, rotulo: rotuloDiaEmail(item.inicio), htmls: [] };
+      dias.push(dia);
+    }
+    dia.htmls.push(item.html);
+  }
+
+  const emEspera = inscricoesAtividade.some((inscricao) => inscricao.status === "LISTA_ESPERA");
+  const nota = emEspera
+    ? `<p style="margin: 0 0 8px; font-size: 14px; line-height: 1.6;">Nas atividades marcadas como <strong>lista de espera</strong> a vaga ainda não está garantida — você será avisado(a) por e-mail se abrir vaga.</p>`
+    : "";
+
+  return `${dias
+    .map((dia) => `<p ${ROTULO_SECAO}>${dia.rotulo}</p><ul>${dia.htmls.join("")}</ul>`)
+    .join("")}${nota}`;
+}
+
+// Comprovante de inscrição. Lista a agenda COMPLETA da pessoa na edição (não
+// só o que mudou agora): é o documento que ela guarda e mostra no evento. O
+// texto distingue a primeira inscrição da adição de atividades.
 async function enviarEmailConfirmacaoInscricao(
   usuario,
-  { edicao, confirmadas, listaEspera, jaEstavaInscrito = false }
+  { edicao, inscricoesAtividade = [], apresentacoes = [], jaEstavaInscrito = false }
 ) {
   const eyebrow = jaEstavaInscrito ? "Atividades adicionadas" : "Comprovante de inscrição";
   const introducao = jaEstavaInscrito
-    ? `Olá, ${escaparHtml(usuario.nome)}. Você adicionou novas atividades à sua inscrição no evento.`
+    ? `Olá, ${escaparHtml(usuario.nome)}. Você adicionou novas atividades à sua inscrição no evento. Esta é a sua agenda completa:`
     : `Olá, ${escaparHtml(usuario.nome)}. Sua inscrição no evento está confirmada.`;
 
   const corpoHtml = `
     <p>${introducao}</p>
 
-    <p ${ROTULO_SECAO}>Atividades confirmadas</p>
-    ${listaAtividadesHtml(confirmadas, { vazio: "Nenhuma atividade específica selecionada." })}
-
-    ${
-      listaEspera.length > 0
-        ? `
-    <p ${ROTULO_SECAO.replace(CORES_EMAIL.barro, CORES_EMAIL.ocre)}>Lista de espera</p>
-    <p style="margin: 0 0 8px; font-size: 14px; line-height: 1.6;">
-      As atividades abaixo estão com vagas esgotadas — você não está confirmado(a) nelas, mas poderá ser chamado(a) conforme surgirem vagas.
-    </p>
-    ${listaAtividadesHtml(listaEspera, { vazio: "" })}
-    `
-        : ""
-    }
+    ${blocoAgendaHtml({
+      inscricoesAtividade,
+      apresentacoes,
+      vazio: "Você ainda não escolheu atividades específicas.",
+    })}
 
     <p style="margin: 28px 0 0; font-size: 13px; line-height: 1.6;">
       Alterações na sua inscrição — como se inscrever em outras atividades ou cancelar — podem ser feitas entrando na sua área do participante.
@@ -519,6 +641,8 @@ module.exports = {
   enviarEmail,
   layoutEmailPublico,
   botaoEmail,
+  destaqueEmail,
   avisoFinalEmail,
   formatarPeriodoAtividade,
+  blocoAgendaHtml,
 };
