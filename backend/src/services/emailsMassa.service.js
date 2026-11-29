@@ -110,7 +110,12 @@ async function enviarTeste(usuario, { assunto, corpo, edicaoId }) {
   const texto = prepararTexto({ assunto, corpo });
   const edicao = await buscarEdicao(edicaoId);
   const { assunto: assuntoFinal, html } = renderizar(texto, valoresPara(usuario, contextoDaEdicao(edicao)));
-  await emailService.enviarEmail({ para: usuario.email, assunto: `[Teste] ${assuntoFinal}`, html });
+  await emailService.enviarEmail({
+    para: usuario.email,
+    assunto: `[Teste] ${assuntoFinal}`,
+    html,
+    cabecalhos: emailService.cabecalhosDescadastro(),
+  });
 }
 
 async function criarEnvio({ edicaoId, modeloId, usuarioIds, assunto, corpo }, criadoPorId) {
@@ -184,7 +189,12 @@ async function processarEnvio(envioId) {
     for (const destinatario of pendentes) {
       try {
         const { assunto, html } = renderizar(envio, valoresPara(destinatario, contexto));
-        await emailService.enviarEmail({ para: destinatario.email, assunto, html });
+        await emailService.enviarEmail({
+          para: destinatario.email,
+          assunto,
+          html,
+          cabecalhos: emailService.cabecalhosDescadastro(),
+        });
         await prisma.envioEmailDestinatario.update({
           where: { id: destinatario.id },
           data: { enviadoEm: new Date(), erro: null },

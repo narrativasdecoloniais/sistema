@@ -1,6 +1,7 @@
 const nodemailer = require("nodemailer");
 const env = require("../config/env");
 const escaparHtml = require("../utils/escaparHtml");
+const htmlParaTexto = require("../utils/htmlParaTexto");
 const { avisoAtividade } = require("../utils/avisoAtividade");
 
 // Railway (e a maioria dos PaaS) bloqueia portas de SMTP (25/465/587) no
@@ -37,7 +38,13 @@ function anexosParaNodemailer(anexos) {
   }));
 }
 
-async function enviarViaResend({ para, assunto, html, anexos }, tentativa = 0) {
+// "Narrativas <contato@dominio>" -> "contato@dominio"
+function enderecoPuro(valor) {
+  const entre = /<([^>]+)>/.exec(valor || "");
+  return (entre ? entre[1] : valor || "").trim();
+}
+
+async function enviarViaResend({ para, assunto, html, texto, anexos, cabecalhos }, tentativa = 0) {
   const resposta = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
@@ -49,13 +56,16 @@ async function enviarViaResend({ para, assunto, html, anexos }, tentativa = 0) {
       to: para,
       subject: assunto,
       html,
+      text: texto,
+      ...(env.emailReplyTo ? { reply_to: env.emailReplyTo } : {}),
+      ...(cabecalhos && Object.keys(cabecalhos).length ? { headers: cabecalhos } : {}),
       ...(anexos?.length ? { attachments: anexosParaResend(anexos) } : {}),
     }),
   });
 
   if (resposta.status === 429 && tentativa < TENTATIVAS_LIMITE_TAXA) {
     await new Promise((resolver) => setTimeout(resolver, ESPERA_LIMITE_TAXA_MS * (tentativa + 1)));
-    return enviarViaResend({ para, assunto, html, anexos }, tentativa + 1);
+    return enviarViaResend({ para, assunto, html, texto, anexos, cabecalhos }, tentativa + 1);
   }
 
   if (!resposta.ok) {
@@ -82,24 +92,47 @@ async function obterTransportadorEthereal() {
   return transportadorEtherealPromise;
 }
 
-async function enviarViaEthereal({ para, assunto, html, anexos }) {
+async function enviarViaEthereal({ para, assunto, html, texto, anexos, cabecalhos }) {
   const transportador = await obterTransportadorEthereal();
   const info = await transportador.sendMail({
     from: env.emailFrom,
     to: para,
     subject: assunto,
     html,
+    text: texto,
+    ...(env.emailReplyTo ? { replyTo: env.emailReplyTo } : {}),
+    ...(cabecalhos && Object.keys(cabecalhos).length ? { headers: cabecalhos } : {}),
     ...(anexos?.length ? { attachments: anexosParaNodemailer(anexos) } : {}),
   });
   console.log(`[email] "${assunto}" para ${para} — preview: ${nodemailer.getTestMessageUrl(info)}`);
 }
 
-async function enviarEmail({ para, assunto, html, anexos }) {
+// A parte em texto puro sai do próprio HTML, então nenhum template precisa
+// mantê-la à mão; quem já tem um texto melhor passa `texto`. `cabecalhos` é
+// para cabeçalho de envio em massa (List-Unsubscribe) — transacional não leva.
+async function enviarEmail({ para, assunto, html, texto, anexos, cabecalhos }) {
+  const corpoTexto = texto || htmlParaTexto(html);
+  const mensagem = { para, assunto, html, texto: corpoTexto, anexos, cabecalhos };
   if (env.resendApiKey) {
-    await enviarViaResend({ para, assunto, html, anexos });
+    await enviarViaResend(mensagem);
   } else {
-    await enviarViaEthereal({ para, assunto, html, anexos });
+    await enviarViaEthereal(mensagem);
   }
+}
+
+// Mecanismo de descadastro dos e-mails em massa (comunicados). Gmail e Yahoo
+// esperam o cabeçalho de quem manda volume e, mais importante, sem ele quem
+// não quer mais receber clica em "marcar como spam" — o que derruba a
+// reputação do domínio e leva os e-mails transacionais junto.
+// É mailto, não one-click: honrar o POST exigiria endpoint público e marca de
+// descadastro no banco. Então o endereço precisa ser de uma caixa que alguém
+// da organização realmente lê e atende.
+function cabecalhosDescadastro() {
+  const endereco = enderecoPuro(env.emailDescadastro || env.emailReplyTo);
+  if (!endereco) return {};
+  return {
+    "List-Unsubscribe": `<mailto:${endereco}?subject=${encodeURIComponent("Descadastrar")}>`,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -639,6 +672,7 @@ module.exports = {
   enviarEmailConfirmacaoInscricao,
   enviarEmailCorrecaoDevolvida,
   enviarEmail,
+  cabecalhosDescadastro,
   layoutEmailPublico,
   botaoEmail,
   destaqueEmail,

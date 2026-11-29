@@ -19,6 +19,14 @@ module.exports = {
   resendApiKey: process.env.RESEND_API_KEY || "",
   cookieDomain: process.env.COOKIE_DOMAIN || undefined,
   emailFrom: process.env.EMAIL_FROM || "Narrativas <nao-responda@narrativasdecoloniais.com.br>",
+  // Endereço de resposta real. O remetente é um "nao-responda@", e e-mail sem
+  // Reply-To para onde responder conta contra a reputação do domínio (além de
+  // engolir a resposta de quem tenta falar com a organização). Em branco: o
+  // cabeçalho não vai.
+  emailReplyTo: process.env.EMAIL_REPLY_TO || "",
+  // Endereço do List-Unsubscribe dos e-mails em massa. Em branco cai no
+  // emailReplyTo; sem nenhum dos dois o cabeçalho não vai.
+  emailDescadastro: process.env.EMAIL_DESCADASTRO || "",
   // Cota mensal do plano do Resend — só informativo na tela de E-mails.
   emailLimiteMensal: Number(process.env.EMAIL_LIMITE_MENSAL) || 10000,
   producao: process.env.NODE_ENV === "production",
