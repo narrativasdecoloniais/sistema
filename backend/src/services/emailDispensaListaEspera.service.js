@@ -41,8 +41,8 @@ function renderizar({ nome, edicaoId, atividade, observacao }) {
     <p ${PARAGRAFO}>A <strong>sua inscrição no evento continua válida</strong>: saiu apenas esta
       atividade. As outras atividades em que você já está inscrito(a) também seguem como estão.</p>
     ${observacaoHtml}
-    <p ${PARAGRAFO}>Para garantir a sua participação, escolha outra atividade com vagas na sua área
-      do participante:</p>
+    <p ${PARAGRAFO}>Para garantir a sua participação, veja as atividades com vagas na sua área do
+      participante:</p>
     ${botaoEmail(`${env.frontendUrl}/participante/inscricoes/${edicaoId}`, "Escolher outra atividade")}
   `;
 
@@ -50,7 +50,7 @@ function renderizar({ nome, edicaoId, atividade, observacao }) {
     assunto: `Lista de espera encerrada — ${atividade.nome}`,
     html: layoutEmailPublico({
       eyebrow: "Inscrição",
-      titulo: "A espera nesta atividade foi encerrada",
+      titulo: "Escolha outra atividade",
       corpoHtml,
     }),
   };
