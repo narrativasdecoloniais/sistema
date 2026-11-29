@@ -51,6 +51,12 @@ function htmlParaTexto(html) {
   texto = texto.replace(/<!--[\s\S]*?-->/g, "");
   texto = texto.replace(/<(head|style|script)\b[^>]*>[\s\S]*?<\/\1>/gi, "");
 
+  // O HTML colapsa qualquer sequência de espaço em um só, inclusive a quebra
+  // de linha — a identação dos templates não é parágrafo. Colapsar aqui, antes
+  // de inserir as quebras de bloco, evita frase cortada no meio só porque o
+  // template literal quebrou a linha no código.
+  texto = texto.replace(/\s+/g, " ");
+
   // Imagem: vale o alt, quando há (é o QR do crachá, por exemplo).
   texto = texto.replace(/<img\b[^>]*>/gi, (tag) => {
     const alt = /\balt\s*=\s*"([^"]*)"/i.exec(tag);
