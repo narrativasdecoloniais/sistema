@@ -1,22 +1,92 @@
 .pagina {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
-  max-width: 640px;
+  gap: 2rem;
+}
+
+.topo {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
 }
 
 .titulo {
+  margin: 0;
   font-size: 1.4rem;
   color: var(--texto);
 }
 
 .periodo {
+  margin: 0;
   font-size: 0.9rem;
   color: var(--texto-suave);
 }
 
-.texto {
-  font-size: 0.9rem;
+.grupo {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+// Mesma hierarquia do menu: o grupo é um rótulo discreto, não um cabeçalho
+// forte — quem manda na leitura são os cartões.
+.tituloGrupo {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--texto-suave);
-  line-height: 1.6;
+}
+
+.grade {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 0.75rem;
+}
+
+.cartao {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-height: 60px;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--borda);
+  border-radius: 6px;
+  background: var(--superficie);
+  color: var(--texto);
+  text-decoration: none;
+  transition: border-color 0.15s ease;
+
+  > svg {
+    flex-shrink: 0;
+    color: var(--acento);
+  }
+
+  &:hover {
+    border-color: var(--acento);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--acento);
+    outline-offset: 2px;
+  }
+}
+
+.cartaoTexto {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.acima {
+  font-size: 0.75rem;
+  color: var(--texto-suave);
+}
+
+.rotulo {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  overflow-wrap: break-word;
 }
