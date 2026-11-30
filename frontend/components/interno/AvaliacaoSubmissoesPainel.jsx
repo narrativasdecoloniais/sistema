@@ -11,6 +11,7 @@ import CampoSelecao from "./CampoSelecao";
 import CabecalhoTabela, { CelulaSelecao, LinhaSemResultado } from "./CabecalhoTabela";
 import BotaoExportarTabela, { BotaoAcaoTabela } from "./BotaoExportarTabela";
 import useTabela from "./useTabela";
+import casaTituloOuAutor from "./buscaTrabalhos";
 import useSelecaoLinhas from "./useSelecaoLinhas";
 import AbaAvaliadores from "./AvaliadoresAvaliacao";
 import AbaSugestoes from "./SugestoesTrocaArea";
@@ -137,7 +138,6 @@ export default function AvaliacaoSubmissoesPainel({
 function AbaSubmissoes({ edicaoId, submissoes, avaliadores, modalidades, recarregar }) {
   const { notificar } = useToast();
 
-  const [busca, setBusca] = useState("");
   const [detalheId, setDetalheId] = useState(null);
   const [atribuindoLote, setAtribuindoLote] = useState(false);
 
@@ -212,18 +212,8 @@ function AbaSubmissoes({ edicaoId, submissoes, avaliadores, modalidades, recarre
     [modalidades]
   );
 
-  // Busca livre cobre também os autores, que a tabela não mostra.
-  const submissoesBuscadas = useMemo(() => {
-    const termo = busca.trim().toLowerCase();
-    if (!termo) return submissoes;
-    return submissoes.filter(
-      (submissao) =>
-        submissao.titulo.toLowerCase().includes(termo) ||
-        submissao.autores.some((autor) => `${autor.nome} ${autor.email}`.toLowerCase().includes(termo))
-    );
-  }, [submissoes, busca]);
-
-  const tabela = useTabela(submissoesBuscadas, colunas);
+  // O campo "Buscar por título ou autor" é a busca global da tabela.
+  const tabela = useTabela(submissoes, colunas, { busca: casaTituloOuAutor });
   const selecao = useSelecaoLinhas(tabela);
   const submissaoEmDetalhe = submissoes.find((submissao) => submissao.id === detalheId);
 
@@ -233,19 +223,17 @@ function AbaSubmissoes({ edicaoId, submissoes, avaliadores, modalidades, recarre
         <CampoTexto
           id="buscaSubmissaoAvaliacao"
           rotulo="Buscar por título ou autor"
-          value={busca}
-          onChange={(evento) => setBusca(evento.target.value)}
+          value={tabela.busca}
+          onChange={(evento) => tabela.definirBusca(evento.target.value)}
           placeholder="Digite para buscar..."
         />
       </div>
 
-      {submissoesBuscadas.length === 0 ? (
+      {submissoes.length === 0 ? (
         <div className={styles.vazio}>
           <p>Nenhuma submissão encontrada.</p>
           <p className={styles.vazioApoio}>
-            {submissoes.length === 0
-              ? "As submissões aparecem aqui conforme as pessoas enviam trabalhos pelo site público."
-              : "Nenhuma submissão para a busca informada."}
+            As submissões aparecem aqui conforme as pessoas enviam trabalhos pelo site público.
           </p>
         </div>
       ) : (
@@ -262,6 +250,7 @@ function AbaSubmissoes({ edicaoId, submissoes, avaliadores, modalidades, recarre
             <CabecalhoTabela
               tabela={tabela}
               idTabela="avaliacao-submissoes"
+              comBusca={false}
               classeAcoes={styles.colunaAcoes}
               selecao={selecao}
             />

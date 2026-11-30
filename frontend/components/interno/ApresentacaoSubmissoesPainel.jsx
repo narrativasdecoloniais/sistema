@@ -11,6 +11,7 @@ import CampoTexto from "./CampoTexto";
 import CabecalhoTabela, { CelulaSelecao, LinhaSemResultado } from "./CabecalhoTabela";
 import BotaoExportarTabela, { BotaoAcaoTabela } from "./BotaoExportarTabela";
 import useTabela from "./useTabela";
+import casaTituloOuAutor from "./buscaTrabalhos";
 import useSelecaoLinhas from "./useSelecaoLinhas";
 import LinkEditarSubmissao from "./LinkEditarSubmissao";
 import ModalVincularAtividade from "./ModalVincularAtividade";
@@ -324,7 +325,6 @@ export default function ApresentacaoSubmissoesPainel({ edicaoId, dadosIniciais, 
 function AbaTrabalhos({ edicaoId, dados, modalidades, recarregar }) {
   const { notificar } = useToast();
   const { trabalhos, atividades } = dados;
-  const [busca, setBusca] = useState("");
   const [modal, setModal] = useState(null); // "vincular" | "desvincular" | { distribuir: previa }
   const [processando, setProcessando] = useState(false);
 
@@ -397,17 +397,8 @@ function AbaTrabalhos({ edicaoId, dados, modalidades, recarregar }) {
     [modalidades, atividades, atividadesPorId]
   );
 
-  const trabalhosBuscados = useMemo(() => {
-    const termo = busca.trim().toLowerCase();
-    if (!termo) return trabalhos;
-    return trabalhos.filter(
-      (trabalho) =>
-        trabalho.titulo.toLowerCase().includes(termo) ||
-        trabalho.autores.some((autor) => `${autor.nome} ${autor.email}`.toLowerCase().includes(termo))
-    );
-  }, [trabalhos, busca]);
-
-  const tabela = useTabela(trabalhosBuscados, colunas);
+  // O campo "Buscar por título ou autor" é a busca global da tabela.
+  const tabela = useTabela(trabalhos, colunas, { busca: casaTituloOuAutor });
   const selecao = useSelecaoLinhas(tabela);
   // Na ordem em que aparecem na tabela — é a ordem que entra na atividade.
   const idsSelecionados = tabela.linhasVisiveis.map((t) => t.id).filter((id) => selecao.estaSelecionado(id));
@@ -446,8 +437,8 @@ function AbaTrabalhos({ edicaoId, dados, modalidades, recarregar }) {
           <CampoTexto
             id="buscaApresentacao"
             rotulo="Buscar por título ou autor"
-            value={busca}
-            onChange={(evento) => setBusca(evento.target.value)}
+            value={tabela.busca}
+            onChange={(evento) => tabela.definirBusca(evento.target.value)}
             placeholder="Digite para buscar..."
           />
         </div>
@@ -484,6 +475,7 @@ function AbaTrabalhos({ edicaoId, dados, modalidades, recarregar }) {
             <CabecalhoTabela
               tabela={tabela}
               idTabela="apresentacao-trabalhos"
+              comBusca={false}
               classeAcoes={styles.colunaAcoes}
               selecao={selecao}
             />

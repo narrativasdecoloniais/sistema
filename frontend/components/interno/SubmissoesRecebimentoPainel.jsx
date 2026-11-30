@@ -9,6 +9,7 @@ import CampoTexto from "./CampoTexto";
 import CabecalhoTabela, { LinhaSemResultado } from "./CabecalhoTabela";
 import BotaoExportarTabela from "./BotaoExportarTabela";
 import useTabela from "./useTabela";
+import casaTituloOuAutor from "./buscaTrabalhos";
 import { useToast } from "./ToastProvider";
 import { apiClient } from "@/lib/apiClient";
 import { modalidadeSubmissaoSchema, extrairErros } from "@/lib/validacao";
@@ -82,7 +83,6 @@ function AbaSubmissoes({ edicaoId, submissoes, setSubmissoes, modalidades }) {
   const router = useRouter();
   const { notificar } = useToast();
 
-  const [busca, setBusca] = useState("");
   const [detalheId, setDetalheId] = useState(null);
   const [confirmandoId, setConfirmandoId] = useState(null);
   const [processandoId, setProcessandoId] = useState(null);
@@ -146,20 +146,8 @@ function AbaSubmissoes({ edicaoId, submissoes, setSubmissoes, modalidades }) {
     [modalidades]
   );
 
-  // Busca livre continua existindo porque cobre também os coautores, que a
-  // tabela só mostra como contagem.
-  const submissoesBuscadas = useMemo(() => {
-    const buscaNormalizada = busca.trim().toLowerCase();
-    return submissoes.filter((submissao) => {
-      if (!buscaNormalizada) return true;
-
-      const alvoTitulo = submissao.titulo.toLowerCase();
-      const alvoAutores = submissao.autores.map((autor) => `${autor.nome} ${autor.email}`.toLowerCase());
-      return alvoTitulo.includes(buscaNormalizada) || alvoAutores.some((alvo) => alvo.includes(buscaNormalizada));
-    });
-  }, [submissoes, busca]);
-
-  const tabela = useTabela(submissoesBuscadas, colunas);
+  // O campo "Buscar por título ou autor" é a busca global da tabela.
+  const tabela = useTabela(submissoes, colunas, { busca: casaTituloOuAutor });
   const submissoesFiltradas = tabela.linhasVisiveis;
 
   async function excluirSubmissao(id) {
@@ -187,26 +175,29 @@ function AbaSubmissoes({ edicaoId, submissoes, setSubmissoes, modalidades }) {
         <CampoTexto
           id="buscaSubmissao"
           rotulo="Buscar por título ou autor"
-          value={busca}
-          onChange={(evento) => setBusca(evento.target.value)}
+          value={tabela.busca}
+          onChange={(evento) => tabela.definirBusca(evento.target.value)}
           placeholder="Digite para buscar..."
         />
       </div>
 
-      {submissoesBuscadas.length === 0 ? (
+      {submissoes.length === 0 ? (
         <div className={styles.vazio}>
           <p>Nenhuma submissão encontrada.</p>
           <p className={styles.vazioApoio}>
-            {submissoes.length === 0
-              ? "As submissões aparecem aqui conforme as pessoas enviam trabalhos pelo site público."
-              : "Nenhuma submissão para a busca informada."}
+            As submissões aparecem aqui conforme as pessoas enviam trabalhos pelo site público.
           </p>
         </div>
       ) : (
         <div className={styles.tabelaWrapper}>
           <BotaoExportarTabela tabela={tabela} nomeArquivo="submissoes" nomeAba="Submissões" />
           <table className={styles.tabela}>
-            <CabecalhoTabela tabela={tabela} idTabela="submissoes" classeAcoes={styles.colunaAcoes} />
+            <CabecalhoTabela
+              tabela={tabela}
+              idTabela="submissoes"
+              comBusca={false}
+              classeAcoes={styles.colunaAcoes}
+            />
             <tbody>
               {submissoesFiltradas.length === 0 && (
                 <LinhaSemResultado tabela={tabela} colSpan={colunas.length + 1} />

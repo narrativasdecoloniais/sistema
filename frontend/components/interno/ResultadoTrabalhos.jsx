@@ -12,6 +12,7 @@ import BotaoExportarTabela, { BotaoAcaoTabela } from "./BotaoExportarTabela";
 import EnviarEmailModal from "./EnviarEmailModal";
 import useSelecaoLinhas from "./useSelecaoLinhas";
 import useTabela from "./useTabela";
+import casaTituloOuAutor from "./buscaTrabalhos";
 import { useToast } from "./ToastProvider";
 import { apiClient } from "@/lib/apiClient";
 import { DECISOES_AVALIACAO, ROTULOS_DECISAO, STATUS_CORRECAO, ROTULOS_STATUS_CORRECAO } from "@/lib/avaliacoes";
@@ -44,7 +45,6 @@ export default function AbaTrabalhosResultado({
   podeEnviarEmail = false,
 }) {
   const { notificar } = useToast();
-  const [busca, setBusca] = useState("");
   const [detalheId, setDetalheId] = useState(null);
   const [enviandoEmail, setEnviandoEmail] = useState(false);
 
@@ -106,17 +106,8 @@ export default function AbaTrabalhosResultado({
     [modalidades, divulgado]
   );
 
-  const trabalhosBuscados = useMemo(() => {
-    const termo = busca.trim().toLowerCase();
-    if (!termo) return trabalhos;
-    return trabalhos.filter(
-      (trabalho) =>
-        trabalho.titulo.toLowerCase().includes(termo) ||
-        trabalho.autores.some((autor) => `${autor.nome} ${autor.email}`.toLowerCase().includes(termo))
-    );
-  }, [trabalhos, busca]);
-
-  const tabela = useTabela(trabalhosBuscados, colunas);
+  // O campo "Buscar por título ou autor" é a busca global da tabela.
+  const tabela = useTabela(trabalhos, colunas, { busca: casaTituloOuAutor });
   const selecao = useSelecaoLinhas(tabela);
 
   // E-mail livre (ex.: aviso de prazo prorrogado) só ao autor principal, que é
@@ -157,18 +148,16 @@ export default function AbaTrabalhosResultado({
         <CampoTexto
           id="buscaTrabalhoResultado"
           rotulo="Buscar por título ou autor"
-          value={busca}
-          onChange={(evento) => setBusca(evento.target.value)}
+          value={tabela.busca}
+          onChange={(evento) => tabela.definirBusca(evento.target.value)}
           placeholder="Digite para buscar..."
         />
       </div>
 
-      {trabalhosBuscados.length === 0 ? (
+      {trabalhos.length === 0 ? (
         <div className={styles.vazio}>
           <p>Nenhum trabalho encontrado.</p>
-          <p className={styles.vazioApoio}>
-            {trabalhos.length === 0 ? "Nenhum trabalho foi submetido nesta edição." : "Nenhum trabalho para a busca informada."}
-          </p>
+          <p className={styles.vazioApoio}>Nenhum trabalho foi submetido nesta edição.</p>
         </div>
       ) : (
         <div className={styles.tabelaWrapper}>
@@ -184,6 +173,7 @@ export default function AbaTrabalhosResultado({
             <CabecalhoTabela
               tabela={tabela}
               idTabela="resultado-trabalhos"
+              comBusca={false}
               classeAcoes={styles.colunaAcoes}
               selecao={podeEnviarEmail ? selecao : undefined}
             />
