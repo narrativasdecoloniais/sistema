@@ -18,7 +18,18 @@ import styles from "./CabecalhoTabela.module.scss";
 //
 // Com `selecao` (useSelecaoLinhas), ganha uma coluna inicial de checkbox que
 // marca/desmarca todas as linhas visíveis — cada linha usa <CelulaSelecao>.
-export default function CabecalhoTabela({ tabela, idTabela, comAcoes = true, classeAcoes, selecao }) {
+//
+// `comBusca={false}` tira o campo de busca da barra do celular: é pro painel que
+// já mostra uma busca própria acima da tabela, ligada ao mesmo `tabela.busca`
+// (ver InscricoesAtividadePainel), pra não haver dois campos iguais na tela.
+export default function CabecalhoTabela({
+  tabela,
+  idTabela,
+  comAcoes = true,
+  comBusca = true,
+  classeAcoes,
+  selecao,
+}) {
   const { colunas, ordenacao, alternarOrdenacao } = tabela;
   const totalColunas = colunas.length + (selecao ? 1 : 0) + (comAcoes ? 1 : 0);
 
@@ -26,7 +37,7 @@ export default function CabecalhoTabela({ tabela, idTabela, comAcoes = true, cla
     <thead className={styles.cabecalho}>
       <tr className={styles.linhaMobile}>
         <th colSpan={totalColunas}>
-          <ControlesMobile tabela={tabela} idTabela={idTabela} selecao={selecao} />
+          <ControlesMobile tabela={tabela} idTabela={idTabela} selecao={selecao} comBusca={comBusca} />
         </th>
       </tr>
 
@@ -162,7 +173,7 @@ function pilhasDeFiltro({ colunas, linhas, filtros, definirFiltro }) {
   return pilhas;
 }
 
-function ControlesMobile({ tabela, idTabela, selecao }) {
+function ControlesMobile({ tabela, idTabela, selecao, comBusca }) {
   const {
     colunas,
     busca,
@@ -180,16 +191,18 @@ function ControlesMobile({ tabela, idTabela, selecao }) {
   return (
     <div className={styles.controlesMobile}>
       <div className={styles.barraMobile}>
-        <span className={styles.campoBusca}>
-          <Search size={16} strokeWidth={1.5} aria-hidden="true" />
-          <input
-            type="search"
-            value={busca}
-            onChange={(evento) => definirBusca(evento.target.value)}
-            aria-label="Buscar em todas as colunas"
-            placeholder="Buscar..."
-          />
-        </span>
+        {comBusca && (
+          <span className={styles.campoBusca}>
+            <Search size={16} strokeWidth={1.5} aria-hidden="true" />
+            <input
+              type="search"
+              value={busca}
+              onChange={(evento) => definirBusca(evento.target.value)}
+              aria-label="Buscar em todas as colunas"
+              placeholder="Buscar..."
+            />
+          </span>
+        )}
 
         <button
           type="button"

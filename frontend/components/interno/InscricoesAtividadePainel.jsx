@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Plus,
@@ -75,7 +75,6 @@ export default function InscricoesAtividadePainel({
   const [modalAberto, setModalAberto] = useState(false);
   const [processandoId, setProcessandoId] = useState(null);
   const [confirmandoId, setConfirmandoId] = useState(null);
-  const [busca, setBusca] = useState("");
 
   const colunas = useMemo(
     () => [
@@ -113,21 +112,12 @@ export default function InscricoesAtividadePainel({
     [atividades]
   );
 
-  // A busca filtra antes da tabela, então contadores, exportação e seleção em
-  // lote acompanham o resultado.
-  const inscricoesBuscadas = useMemo(
-    () => inscricoes.filter((inscricao) => atendeBusca(inscricao.usuario, busca)),
-    [inscricoes, busca]
-  );
-  const tabela = useTabela(inscricoesBuscadas, colunas);
-  // "Limpar filtros" da linha sem resultado também limpa a busca.
-  const tabelaComBusca = {
-    ...tabela,
-    limparFiltros: () => {
-      tabela.limparFiltros();
-      setBusca("");
-    },
-  };
+  // O campo "Buscar participante" é a busca global da tabela — por isso o
+  // casamento personalizado: CPF e documento não são coluna. Assim contadores,
+  // exportação, seleção em lote e "Limpar filtros" já acompanham a busca, e no
+  // celular o <CabecalhoTabela> não repete o campo (`comBusca={false}`).
+  const casaBusca = useCallback((inscricao, termo) => atendeBusca(inscricao.usuario, termo), []);
+  const tabela = useTabela(inscricoes, colunas, { busca: casaBusca });
   const selecao = useSelecaoLinhas(tabela);
   const [confirmandoLote, setConfirmandoLote] = useState(false);
   const [excluindoLote, setExcluindoLote] = useState(false);
@@ -329,8 +319,8 @@ export default function InscricoesAtividadePainel({
               id="buscaInscricoesAtividade"
               rotulo="Buscar participante"
               type="search"
-              value={busca}
-              onChange={(evento) => setBusca(evento.target.value)}
+              value={tabela.busca}
+              onChange={(evento) => tabela.definirBusca(evento.target.value)}
               placeholder="Nome, e-mail ou CPF"
             />
           </div>
@@ -397,12 +387,13 @@ export default function InscricoesAtividadePainel({
               <CabecalhoTabela
                 tabela={tabela}
                 idTabela="inscricoes-atividade"
+                comBusca={false}
                 classeAcoes={styles.colunaAcoes}
                 selecao={selecao}
               />
               <tbody>
                 {inscricoesFiltradas.length === 0 && (
-                  <LinhaSemResultado tabela={tabelaComBusca} colSpan={colunas.length + 2} />
+                  <LinhaSemResultado tabela={tabela} colSpan={colunas.length + 2} />
                 )}
                 {inscricoesFiltradas.map((inscricao) => (
                   <tr key={inscricao.id}>

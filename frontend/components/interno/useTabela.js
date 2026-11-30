@@ -24,6 +24,12 @@ import { useMemo, useState } from "react";
 // o termo casar com o texto de qualquer coluna. É o único controle de filtro
 // sempre visível no celular — os por coluna ficam no painel recolhido do
 // <CabecalhoTabela>.
+//
+// `opcoes.busca` — (linha, termo) => boolean: substitui o casamento padrão da
+// busca global quando a tabela precisa procurar em dados que não são coluna
+// (ex.: CPF/documento em InscricoesAtividadePainel). Recebe o termo cru, já sem
+// espaço nas pontas, e só é chamado quando há termo. Precisa ser estável
+// (useCallback), porque entra nas dependências da filtragem.
 
 export function normalizarTexto(valor) {
   return String(valor ?? "")
@@ -74,7 +80,7 @@ export function opcoesDaColuna(coluna, linhas) {
   return [...distintos].sort(comparar).map((valor) => ({ valor, rotulo: String(valor) }));
 }
 
-export default function useTabela(linhas, colunas) {
+export default function useTabela(linhas, colunas, { busca: casaBusca } = {}) {
   const [ordenacao, setOrdenacao] = useState({ chave: null, direcao: null });
   const [filtros, setFiltros] = useState({});
   const [busca, setBusca] = useState("");
@@ -120,10 +126,13 @@ export default function useTabela(linhas, colunas) {
       })
     );
 
-    const termoBusca = normalizarTexto(busca.trim());
-    if (termoBusca) {
+    const termoBusca = busca.trim();
+    if (termoBusca && casaBusca) {
+      resultado = resultado.filter((linha) => casaBusca(linha, termoBusca));
+    } else if (termoBusca) {
+      const normalizado = normalizarTexto(termoBusca);
       resultado = resultado.filter((linha) =>
-        colunas.some((coluna) => normalizarTexto(alvoDeTexto(coluna, linha)).includes(termoBusca))
+        colunas.some((coluna) => normalizarTexto(alvoDeTexto(coluna, linha)).includes(normalizado))
       );
     }
 
@@ -141,7 +150,7 @@ export default function useTabela(linhas, colunas) {
     }
 
     return resultado;
-  }, [linhas, colunas, filtros, busca, ordenacao]);
+  }, [linhas, colunas, filtros, busca, casaBusca, ordenacao]);
 
   // Só os filtros por coluna: a busca global tem campo próprio visível, então
   // não entra no contador do botão que abre o painel.
