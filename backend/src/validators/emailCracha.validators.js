@@ -6,13 +6,13 @@ const modeloEmailCrachaSchema = z.object({
   corpo: z.string().trim().min(1, "Informe o texto do e-mail"),
 });
 
-// Sem usuarioIds = todos os inscritos da edição.
+// Sem usuarioIds (ausente ou null) = todos os inscritos da edição.
 const envioCrachaSchema = z.object({
   usuarioIds: z
     .array(z.string().uuid("Participante inválido"))
     .max(10000, "Selecione no máximo 10000 participantes por vez")
     .transform((ids) => [...new Set(ids)])
-    .optional(),
+    .nullish(),
   reenviar: z.boolean().default(false),
 });
 

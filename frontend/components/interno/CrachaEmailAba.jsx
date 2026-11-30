@@ -122,7 +122,11 @@ export default function CrachaEmailAba({ edicaoId }) {
     const { usuarioIds, reenviar } = confirmando;
     setEnviando(true);
     try {
-      const resposta = await credenciamentoAdmin.enviarEmailCracha(edicaoId, { usuarioIds, reenviar });
+      // Sem usuarioIds = todos os inscritos; a chave não vai no corpo.
+      const resposta = await credenciamentoAdmin.enviarEmailCracha(edicaoId, {
+        ...(usuarioIds ? { usuarioIds } : {}),
+        reenviar,
+      });
       notificar(resposta.mensagem);
       selecao.limpar();
       await carregar();
