@@ -4,6 +4,12 @@
   }
 }
 
+// Os controles de celular (busca + painel de filtros) só aparecem no estreito;
+// no desktop valem os filtros por coluna da .linhaColunas.
+.linhaMobile {
+  display: none;
+}
+
 .botaoOrdenar {
   display: inline-flex;
   align-items: center;
@@ -131,37 +137,36 @@ tr.linhaSemResultado > td {
 }
 
 // No celular cada linha vira cartão (ver os módulos de cada painel) e o
-// <thead> deixa de ser uma linha de cabeçalho: os controles de
-// ordenação/filtro empilham em grade acima dos cartões.
+// <thead> deixa de ser uma linha de cabeçalho: a linha de colunas sai de cena
+// e no lugar dela entra a barra de controles (.linhaMobile).
 @media (max-width: 720px) {
   .cabecalho {
     display: block;
     border-bottom: 1px solid var(--borda);
+  }
 
-    tr {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-      gap: 0.75rem;
-      padding: 1rem;
-    }
+  .linhaColunas {
+    display: none;
+  }
 
-    tr th {
+  .linhaMobile {
+    display: block;
+
+    > th {
       display: block;
       min-width: 0;
       max-width: none;
       padding: 0;
       border-bottom: none;
+      // O <th> herda caixa-alta/espaçamento de cabeçalho em cada painel.
+      font-weight: 400;
+      text-transform: none;
+      letter-spacing: normal;
     }
   }
 
   .colunaAcoes {
     display: none !important;
-  }
-
-  // No cartão mobile, o "selecionar todas" fica numa célula própria da grade
-  // de filtros, e o checkbox de cada linha vira um item "Selecionar".
-  thead .colunaSelecao.colunaSelecao {
-    padding: 0;
   }
 
   tr.linhaSemResultado > td {
@@ -172,4 +177,276 @@ tr.linhaSemResultado > td {
       content: none;
     }
   }
+}
+
+// ---------------------------------------------------------------------------
+// Controles de celular: busca global sempre à vista, filtros por coluna e
+// ordenação recolhidos, e o que está ativo em pílulas removíveis.
+// ---------------------------------------------------------------------------
+
+.controlesMobile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  text-align: left;
+}
+
+.barraMobile {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.campoBusca {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 0.75rem;
+  border: 1px solid var(--borda);
+  border-radius: 6px;
+  background: var(--superficie);
+  color: var(--texto-suave);
+
+  &:has(:focus-visible) {
+    border-color: var(--acento);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--acento) 20%, transparent);
+  }
+
+  svg {
+    flex-shrink: 0;
+  }
+
+  input {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    background: none;
+    font-family: inherit;
+    font-size: 0.9375rem;
+    color: var(--texto);
+
+    &::placeholder {
+      color: var(--texto-suave);
+    }
+
+    &:focus-visible {
+      outline: none;
+    }
+  }
+}
+
+.botaoFiltros {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 0 0.85rem;
+  border: 1px solid var(--borda);
+  border-radius: 6px;
+  background: var(--superficie);
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--texto);
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--acento);
+    outline-offset: 2px;
+  }
+}
+
+.botaoFiltrosAtivo {
+  border-color: var(--acento);
+  color: var(--acento);
+}
+
+.contador {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: var(--acento);
+  font-size: 0.75rem;
+  line-height: 1;
+  color: var(--superficie);
+}
+
+.painelFiltros {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 0.85rem;
+  border: 1px solid var(--borda);
+  border-radius: 6px;
+  background: var(--fundo);
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.gradeFiltros {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 0.85rem;
+}
+
+.grupoMobile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.rotuloMobile {
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--texto);
+}
+
+.filtroMobile {
+  min-height: 44px;
+  font-size: 0.9375rem;
+}
+
+.linhaOrdenar {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.seletorOrdenar {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 0.6rem;
+  border: 1px solid var(--borda);
+  border-radius: 6px;
+  background: var(--superficie);
+  font-family: inherit;
+  font-size: 0.9375rem;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--texto);
+
+  &:focus-visible {
+    outline: 2px solid var(--acento);
+    outline-offset: 1px;
+  }
+}
+
+.botaoDirecao {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 0 0.7rem;
+  border: 1px solid var(--borda);
+  border-radius: 6px;
+  background: var(--superficie);
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--texto);
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--acento);
+    outline-offset: 2px;
+  }
+}
+
+.pilhas {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.pilha {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 0.2rem 0.5rem;
+  border: 1px solid var(--borda);
+  border-radius: 999px;
+  background: var(--superficie);
+  font-family: inherit;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--texto);
+  cursor: pointer;
+
+  svg {
+    flex-shrink: 0;
+    opacity: 0.7;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--acento);
+    outline-offset: 2px;
+  }
+}
+
+.pilhaRotulo {
+  flex-shrink: 0;
+  color: var(--texto-suave);
+}
+
+.pilhaValor {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.selecaoTudo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  align-self: flex-start;
+  min-height: 32px;
+  font-size: 0.875rem;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--texto);
+  cursor: pointer;
+}
+
+.apenasLeitor {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }

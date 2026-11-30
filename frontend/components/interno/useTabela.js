@@ -19,6 +19,11 @@ import { useMemo, useState } from "react";
 //   exportar — (linha) => string | number; valor na planilha exportada
 //              (padrão: `texto`, se houver, senão `valor`)
 //   classe   — className extra aplicada ao <th>
+//
+// Além dos filtros por coluna, há uma busca global (`busca`): a linha passa se
+// o termo casar com o texto de qualquer coluna. É o único controle de filtro
+// sempre visível no celular — os por coluna ficam no painel recolhido do
+// <CabecalhoTabela>.
 
 export function normalizarTexto(valor) {
   return String(valor ?? "")
@@ -44,6 +49,11 @@ function filtroAtivo(termo) {
   return termo !== undefined && termo !== "";
 }
 
+// Texto que o filtro de coluna e a busca global comparam.
+function alvoDeTexto(coluna, linha) {
+  return coluna.texto ? coluna.texto(linha) : coluna.valor(linha);
+}
+
 export function valorExportado(coluna, linha) {
   const valor = coluna.exportar
     ? coluna.exportar(linha)
@@ -67,6 +77,7 @@ export function opcoesDaColuna(coluna, linhas) {
 export default function useTabela(linhas, colunas) {
   const [ordenacao, setOrdenacao] = useState({ chave: null, direcao: null });
   const [filtros, setFiltros] = useState({});
+  const [busca, setBusca] = useState("");
 
   function alternarOrdenacao(chave) {
     setOrdenacao((atual) => {
@@ -76,12 +87,19 @@ export default function useTabela(linhas, colunas) {
     });
   }
 
+  // Usada pelo seletor "Ordenar por" do celular, onde não há rótulo de coluna
+  // pra clicar.
+  function definirOrdenacao(chave, direcao) {
+    setOrdenacao(chave ? { chave, direcao: direcao || "asc" } : { chave: null, direcao: null });
+  }
+
   function definirFiltro(chave, valor) {
     setFiltros((atual) => ({ ...atual, [chave]: valor }));
   }
 
   function limparFiltros() {
     setFiltros({});
+    setBusca("");
   }
 
   const linhasVisiveis = useMemo(() => {
@@ -98,10 +116,16 @@ export default function useTabela(linhas, colunas) {
               : String(coluna.valor(linha)) === String(selecionado)
           );
         }
-        const alvo = coluna.texto ? coluna.texto(linha) : coluna.valor(linha);
-        return normalizarTexto(alvo).includes(normalizarTexto(termo.trim()));
+        return normalizarTexto(alvoDeTexto(coluna, linha)).includes(normalizarTexto(termo.trim()));
       })
     );
+
+    const termoBusca = normalizarTexto(busca.trim());
+    if (termoBusca) {
+      resultado = resultado.filter((linha) =>
+        colunas.some((coluna) => normalizarTexto(alvoDeTexto(coluna, linha)).includes(termoBusca))
+      );
+    }
 
     const colunaOrdenada = colunas.find((coluna) => coluna.chave === ordenacao.chave);
     if (colunaOrdenada) {
@@ -117,9 +141,12 @@ export default function useTabela(linhas, colunas) {
     }
 
     return resultado;
-  }, [linhas, colunas, filtros, ordenacao]);
+  }, [linhas, colunas, filtros, busca, ordenacao]);
 
-  const temFiltroAtivo = Object.values(filtros).some(filtroAtivo);
+  // Só os filtros por coluna: a busca global tem campo próprio visível, então
+  // não entra no contador do botão que abre o painel.
+  const quantidadeFiltrosAtivos = colunas.filter((coluna) => filtroAtivo(filtros[coluna.chave])).length;
+  const temFiltroAtivo = quantidadeFiltrosAtivos > 0 || busca.trim() !== "";
 
   return {
     colunas,
@@ -127,9 +154,13 @@ export default function useTabela(linhas, colunas) {
     linhasVisiveis,
     ordenacao,
     alternarOrdenacao,
+    definirOrdenacao,
     filtros,
     definirFiltro,
+    busca,
+    definirBusca: setBusca,
     limparFiltros,
     temFiltroAtivo,
+    quantidadeFiltrosAtivos,
   };
 }
