@@ -11,7 +11,12 @@ import styles from "./LeitorQrCode.module.scss";
 // a cada leitura, com a câmera sempre ligada (leitor de crachás da equipe;
 // quem chama ignora repetições e leituras enquanto mostra um resultado). A
 // câmera só funciona em HTTPS (ou localhost).
-export default function LeitorQrCode({ aoLer, continuo = false, rotuloIniciar = "Ler QR code" }) {
+//
+// `autoIniciar` abre a câmera sozinha ao montar (leitor da equipe, que já sabe
+// o que vai registrar). Se o navegador recusar sem um toque — acontece no
+// Safari do iPhone —, a falha é silenciosa e fica só o botão "Abrir câmera":
+// não é erro, é o fluxo normal de antes.
+export default function LeitorQrCode({ aoLer, continuo = false, autoIniciar = false, rotuloIniciar = "Ler QR code" }) {
   const videoRef = useRef(null);
   const leitorRef = useRef(null);
   const lidoRef = useRef(false);
@@ -22,6 +27,7 @@ export default function LeitorQrCode({ aoLer, continuo = false, rotuloIniciar = 
   // contínuo ele precisa sempre do `aoLer` mais recente.
   const aoLerRef = useRef(aoLer);
   aoLerRef.current = aoLer;
+  const tentouAutoRef = useRef(false);
 
   function parar() {
     leitorRef.current?.stop();
@@ -32,12 +38,21 @@ export default function LeitorQrCode({ aoLer, continuo = false, rotuloIniciar = 
 
   useEffect(() => parar, []);
 
-  async function iniciar() {
+  // Uma tentativa só: se a câmera for fechada à mão depois, não reabre sozinha.
+  useEffect(() => {
+    if (!autoIniciar || tentouAutoRef.current) return;
+    tentouAutoRef.current = true;
+    iniciar({ automatico: true });
+  }, [autoIniciar]);
+
+  async function iniciar({ automatico = false } = {}) {
     setErro("");
     lidoRef.current = false;
 
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-      setErro("Este navegador não permite usar a câmera aqui. Use a câmera do próprio celular para ler o QR code.");
+      if (!automatico) {
+        setErro("Este navegador não permite usar a câmera aqui. Use a câmera do próprio celular para ler o QR code.");
+      }
       return;
     }
 
@@ -63,6 +78,7 @@ export default function LeitorQrCode({ aoLer, continuo = false, rotuloIniciar = 
       await leitor.start();
     } catch (falha) {
       parar();
+      if (automatico) return;
       const nome = falha?.name || String(falha);
       setErro(
         nome.includes("NotAllowed") || String(falha).includes("denied")
@@ -102,7 +118,7 @@ export default function LeitorQrCode({ aoLer, continuo = false, rotuloIniciar = 
       </div>
     ) : (
       <div className={styles.acoes}>
-        <Botao type="button" carregando={iniciando} onClick={iniciar}>
+        <Botao type="button" carregando={iniciando} onClick={() => iniciar()}>
           <Camera size={18} strokeWidth={1.5} aria-hidden="true" />
           {rotuloIniciar}
         </Botao>

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ScanLine } from "lucide-react";
+import { Calendar, ScanLine, Settings2 } from "lucide-react";
 import CredenciarAba from "./CredenciarAba";
 import CredenciadosAba from "./CredenciadosAba";
 import CredenciamentoAtividadesAba from "./CredenciamentoAtividadesAba";
@@ -30,10 +30,16 @@ const ABAS = [
 // autocredenciamento), Crachá por e-mail (preparação: manda a cada inscrito o
 // QR do próprio crachá, para a véspera do evento) e Listas impressas (PDF de
 // contingência sem internet). Regras em credenciamento.service.js.
+//
+// No celular esta tela é o que a equipe abre no dia, então ela entra pela
+// pergunta do leitor — credenciar no evento ou presença em atividade — e as
+// abas de gestão ficam atrás de "Ir para a gestão": seis abas de tabela e PDF
+// não são o que se procura com uma fila na frente. No desktop nada muda.
 export default function CredenciamentoPainel({ edicaoId, dadosIniciais }) {
   const router = useRouter();
   const { notificar } = useToast();
   const [abaAtiva, setAbaAtiva] = useState("credenciar");
+  const [gestaoAberta, setGestaoAberta] = useState(false);
   const [inscricoes, setInscricoes] = useState(dadosIniciais?.inscricoes || []);
 
   if (!dadosIniciais) {
@@ -109,12 +115,36 @@ export default function CredenciamentoPainel({ edicaoId, dadosIniciais }) {
           <h1 className={styles.titulo}>Credenciamento</h1>
           <p className={styles.descricao}>Leia o crachá virtual dos participantes ou credencie pela busca.</p>
         </div>
-        <Link href={`/equipe/edicoes/${edicaoId}/credenciamento`} className={estilos.linkPrimario}>
+        <Link href={`/equipe/edicoes/${edicaoId}/credenciamento`} className={`${estilos.linkPrimario} ${estilos.soDesktop}`}>
           <ScanLine size={18} strokeWidth={1.5} aria-hidden="true" />
           Abrir leitor de crachás
         </Link>
       </div>
 
+      <div className={estilos.atalhosLeitor}>
+        <Link href={`/equipe/edicoes/${edicaoId}/credenciamento?modo=evento`} className={estilos.atalho}>
+          <ScanLine size={24} strokeWidth={1.5} aria-hidden="true" />
+          <span className={estilos.atalhoTexto}>
+            <strong>Credenciar no evento</strong>
+            <span>A entrada de quem chega.</span>
+          </span>
+        </Link>
+        <Link href={`/equipe/edicoes/${edicaoId}/credenciamento?modo=atividade`} className={estilos.atalho}>
+          <Calendar size={24} strokeWidth={1.5} aria-hidden="true" />
+          <span className={estilos.atalhoTexto}>
+            <strong>Presença em atividade</strong>
+            <span>A porta de uma oficina ou mesa.</span>
+          </span>
+        </Link>
+        {!gestaoAberta && (
+          <button type="button" className={estilos.linkGestao} onClick={() => setGestaoAberta(true)}>
+            <Settings2 size={16} strokeWidth={1.5} aria-hidden="true" />
+            Ir para a gestão
+          </button>
+        )}
+      </div>
+
+      <div className={`${estilos.gestao} ${gestaoAberta ? estilos.gestaoAberta : ""}`}>
       <div className={styles.abas} role="tablist" aria-label="Seções do credenciamento">
         {ABAS.map((aba) => (
           <button
@@ -158,6 +188,7 @@ export default function CredenciamentoPainel({ edicaoId, dadosIniciais }) {
       {abaAtiva === "listas" && (
         <CredenciamentoListasAba edicaoId={edicaoId} temAtividades={dadosIniciais.atividades.length > 0} />
       )}
+      </div>
     </div>
   );
 }

@@ -9,7 +9,11 @@ export const metadata = { title: "Leitor de crachás" };
 
 // Tela de foco, mobile-first: a equipe lê o crachá virtual dos participantes
 // para credenciar no evento ou registrar presença numa atividade.
-export default async function PaginaLeitorCrachas({ params }) {
+//
+// `?modo=evento`, `?modo=atividade` (abre na lista) e `?atividade=<id>` pulam a
+// pergunta inicial — é por onde a tela de Credenciamento entra no celular e o
+// atalho que a equipe pode guardar no aparelho.
+export default async function PaginaLeitorCrachas({ params, searchParams }) {
   const usuario = await obterUsuarioAtual();
   if (!temPermissaoSecao(usuario, "CREDENCIAMENTO")) {
     return (
@@ -23,7 +27,22 @@ export default async function PaginaLeitorCrachas({ params }) {
   const edicao = await buscarEdicaoPorId(params.id);
   if (!edicao) notFound();
 
-  const atividades = await buscarAtividadesCredenciamento(params.id);
+  const atividades = (await buscarAtividadesCredenciamento(params.id)) || [];
+  const pedida = searchParams?.atividade;
+  const alvoInicial =
+    searchParams?.modo === "evento"
+      ? "evento"
+      : searchParams?.modo === "atividade"
+        ? "atividade"
+        : atividades.some((item) => item.id === pedida)
+          ? pedida
+          : null;
 
-  return <LeitorCrachas edicao={{ id: edicao.id, nome: edicao.nome }} atividades={atividades || []} />;
+  return (
+    <LeitorCrachas
+      edicao={{ id: edicao.id, nome: edicao.nome }}
+      atividades={atividades}
+      alvoInicial={alvoInicial}
+    />
+  );
 }

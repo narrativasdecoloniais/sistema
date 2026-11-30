@@ -168,3 +168,159 @@
     min-height: 48px;
   }
 }
+
+// ---------------------------------------------------------------------------
+// Escolha do que registrar (primeiro passo) e indicador do modo em uso.
+// ---------------------------------------------------------------------------
+
+.escolha {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.escolhaTitulo {
+  margin: 0 0 0.25rem;
+  font-size: 1.125rem;
+  color: var(--texto);
+}
+
+.opcao {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  width: 100%;
+  min-height: 72px;
+  padding: 1rem;
+  border: 1px solid var(--borda);
+  border-radius: 6px;
+  background: var(--superficie);
+  font: inherit;
+  text-align: left;
+  color: var(--texto);
+  cursor: pointer;
+
+  > svg {
+    flex-shrink: 0;
+    color: var(--acento);
+  }
+
+  &:hover:not(:disabled) {
+    border-color: var(--acento);
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--acento);
+    outline-offset: 2px;
+  }
+}
+
+.opcaoTexto {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+
+  strong {
+    font-size: 1.0625rem;
+    font-weight: 600;
+    overflow-wrap: break-word;
+  }
+}
+
+.selo {
+  display: inline-block;
+  margin-left: 0.45rem;
+  padding: 0.1rem 0.4rem;
+  border-radius: 999px;
+  background: var(--acento);
+  font-size: 0.75rem;
+  font-weight: 600;
+  vertical-align: middle;
+  color: var(--superficie);
+}
+
+.listaAtividades {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sugestao {
+  margin: 0;
+  color: var(--texto-suave);
+  font-size: 0.875rem;
+}
+
+.linkTexto {
+  padding: 0;
+  background: none;
+  border: none;
+  font: inherit;
+  color: var(--acento);
+  text-decoration: underline;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--acento);
+    outline-offset: 2px;
+  }
+}
+
+// Fica à vista enquanto a pessoa lê crachá após crachá — é o que evita
+// registrar a fila inteira no modo errado.
+.modoAtual {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--borda);
+  border-left-width: 4px;
+  border-left-color: var(--acento);
+  border-radius: 6px;
+  background: var(--superficie);
+}
+
+.botaoTrocar {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 0 0.85rem;
+  border: 1px solid var(--borda);
+  border-radius: 6px;
+  background: var(--fundo);
+  font: inherit;
+  font-weight: 600;
+  color: var(--acento);
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--acento);
+    outline-offset: 2px;
+  }
+}
+
+.avisoFora {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  margin: 0;
+  color: var(--texto-suave);
+  font-size: 0.875rem;
+
+  svg {
+    flex-shrink: 0;
+    margin-top: 0.15rem;
+  }
+}
