@@ -24,11 +24,31 @@ async function anaisPublicados(edicaoId) {
   }
 }
 
+// Campos do registro de Edicao que não saem nas rotas públicas — mesma ideia
+// do paraPublico de atividades.service.js, que já tira o tokenPresenca.
+// O que importa é tokenCredenciamento, o segredo do QR geral de
+// credenciamento (credenciamento.service.js): ele ia no payload de toda
+// página pública, e quem o lesse podia se credenciar sem o cartaz impresso.
+// Os outros três são configuração interna, sem uso nenhum no site —
+// inscricoesEncerradasManualmente já chega resumido em inscricoesAbertas.
+function paraPublico(edicao) {
+  const {
+    tokenCredenciamento,
+    secoesMonitores,
+    notificarAlteracoes,
+    inscricoesEncerradasManualmente,
+    ...publico
+  } = edicao;
+  return publico;
+}
+
 // Janelas calculadas no backend pra o site público mostrar/esconder os
-// botões de inscrição sem repetir as regras.
+// botões de inscrição sem repetir as regras. São calculadas a partir da
+// edição inteira (inscricoesAbertas lê inscricoesEncerradasManualmente), e só
+// depois o payload é filtrado.
 async function comJanelas(edicao) {
   return {
-    ...edicao,
+    ...paraPublico(edicao),
     inscricoesAbertas: inscricoesAbertas(edicao),
     monitoriaAberta: inscricoesMonitoriaAbertas(edicao),
     anaisPublicados: await anaisPublicados(edicao.id),
