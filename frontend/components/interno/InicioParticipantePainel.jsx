@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   CalendarCheck,
+  CalendarDays,
   Handshake,
   QrCode,
   FileText,
@@ -427,6 +428,13 @@ function montarAreas(resumo, avaliador) {
       rotulo: "Inscrição",
       href: edicaoId ? `/participante/inscricoes/${edicaoId}` : "/participante/inscricoes",
       situacao: comResumo(situacaoInscricao),
+    },
+    {
+      chave: "programacao",
+      Icone: CalendarDays,
+      rotulo: "Programação",
+      href: "/programacao",
+      situacao: "Todas as atividades do evento, com dia, horário e local",
     },
     {
       chave: "credenciamento",

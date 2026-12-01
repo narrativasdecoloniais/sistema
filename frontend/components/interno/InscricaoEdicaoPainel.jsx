@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Accessibility, CalendarCheck, HandHeart } from "lucide-react";
 import Botao from "@/components/forms/Botao";
@@ -329,10 +330,19 @@ export default function InscricaoEdicaoPainel({ edicaoId, usuario, abrirInscrica
             {edicao.fimInscricoes && (
               <p className={styles.apoio}>Inscrições abertas até {formatarDiaHora(edicao.fimInscricoes)}.</p>
             )}
-            <div>
+            <div className={styles.acoesConvite}>
               <Botao type="button" onClick={() => setInscrevendo(true)}>
                 Inscrever-se
               </Botao>
+              {/* Ver o que vai acontecer antes de decidir: programação
+                  completa da mesma edição (rota por slug, não /programacao,
+                  que é sempre a atual). */}
+              <Link
+                href={edicao.slug ? `/edicoes/${edicao.slug}/programacao` : "/programacao"}
+                className={styles.linkProgramacao}
+              >
+                Ver programação completa
+              </Link>
             </div>
           </section>
         )

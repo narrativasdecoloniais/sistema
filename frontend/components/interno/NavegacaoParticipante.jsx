@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { House, CalendarCheck, QrCode, FileText, ClipboardCheck, Handshake, Award } from "lucide-react";
+import { House, CalendarCheck, CalendarDays, QrCode, FileText, ClipboardCheck, Handshake, Award } from "lucide-react";
 import { temPapel } from "@/lib/permissoes";
 import { buscarResumoParticipante } from "@/lib/participanteResumo";
 import styles from "./NavegacaoEdicao.module.scss";
@@ -15,6 +15,9 @@ import styles from "./NavegacaoEdicao.module.scss";
 const ITENS = [
   { href: "/participante", rotulo: "Início", Icone: House },
   { href: "/participante/inscricoes", rotulo: "Inscrição", Icone: CalendarCheck, prefixo: true },
+  // Sai da área interna de propósito: a programação completa é a página
+  // pública /programacao, que já mostra em quais atividades a pessoa está.
+  { href: "/programacao", rotulo: "Programação", Icone: CalendarDays },
   { href: "/participante/credenciamento", rotulo: "Credenciamento", Icone: QrCode, prefixo: true },
   { href: "/participante/submissoes", rotulo: "Submissões", Icone: FileText, prefixo: true },
   // Só para quem é avaliador em alguma edição — o papel AVALIADOR é mantido

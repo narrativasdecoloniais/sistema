@@ -245,7 +245,15 @@
   gap: 0.5rem 1rem;
 }
 
-.escolherAtividades {
+.acoesAgenda {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.escolherAtividades,
+.verProgramacao {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
@@ -450,5 +458,17 @@
     grid-column: 2;
     justify-self: start;
     padding: 0;
+  }
+}
+
+// Link para a programação pública: ação de apoio ao lado de "Escolher
+// atividades", por isso sem contorno — terciário (DESIGN.md).
+.verProgramacao {
+  border-color: transparent;
+  background: none;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
   }
 }

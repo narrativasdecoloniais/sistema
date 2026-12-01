@@ -784,6 +784,19 @@ export default function PaginaInicialConteudo({
             Mesas, oficinas e rodas de conversa ao longo de toda a edição.
           </motion.p>
 
+          {/* A dobra mostra um dia de cada vez; a página completa mostra
+              todos de uma vez, com local, filtros e PDF. */}
+          {diasProgramacao.length > 0 && (temEdicaoAtual || edicaoSlug) && (
+            <motion.div variants={itemVariants}>
+              <Link
+                href={temEdicaoAtual ? "/programacao" : `/edicoes/${edicaoSlug}/programacao`}
+                className={styles.programacaoCta}
+              >
+                Ver programação completa →
+              </Link>
+            </motion.div>
+          )}
+
           {diasProgramacao.length === 0 ? (
             <motion.p className={styles.secaoTexto} variants={itemVariants}>
               A programação desta edição está sendo organizada — as atividades

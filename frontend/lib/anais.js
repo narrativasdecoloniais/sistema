@@ -30,13 +30,9 @@ export function linhaIdentificadores(anais) {
   return [anais?.issn && `ISSN ${anais.issn}`, anais?.isbn && `ISBN ${anais.isbn}`].filter(Boolean).join(" · ");
 }
 
-// Busca sem acento e sem caixa.
-export function normalizarBusca(texto) {
-  return String(texto || "")
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase();
-}
+// Busca sem acento e sem caixa — mora em lib/texto.js, reexportada aqui
+// porque a página dos Anais já importava daqui.
+export { normalizarBusca } from "./texto";
 
 export function recortarTexto(texto, limite) {
   const limpo = String(texto || "").trim();

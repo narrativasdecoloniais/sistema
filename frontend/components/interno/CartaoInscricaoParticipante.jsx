@@ -273,12 +273,23 @@ export default function CartaoInscricaoParticipante({
           <h3 id="agenda-comprovante" className={styles.tituloAgenda}>
             Sua agenda no evento
           </h3>
-          {onEscolherAtividades && (
-            <button type="button" className={styles.escolherAtividades} onClick={onEscolherAtividades}>
-              <Plus size={16} strokeWidth={1.5} aria-hidden="true" />
-              Escolher atividades
-            </button>
-          )}
+          <div className={styles.acoesAgenda}>
+            {/* Programação completa da MESMA edição do comprovante — pela
+                rota por slug, e não /programacao, que é sempre a atual. */}
+            <Link
+              href={edicao.slug ? `/edicoes/${edicao.slug}/programacao` : "/programacao"}
+              className={styles.verProgramacao}
+            >
+              <CalendarDays size={16} strokeWidth={1.5} aria-hidden="true" />
+              Ver programação completa
+            </Link>
+            {onEscolherAtividades && (
+              <button type="button" className={styles.escolherAtividades} onClick={onEscolherAtividades}>
+                <Plus size={16} strokeWidth={1.5} aria-hidden="true" />
+                Escolher atividades
+              </button>
+            )}
+          </div>
         </div>
 
         {agenda.length === 0 ? (

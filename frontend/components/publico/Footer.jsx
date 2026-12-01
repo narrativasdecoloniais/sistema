@@ -6,7 +6,7 @@ import styles from "./Footer.module.scss";
 
 const ANCORAS = [
   { href: "/#submissao", rotulo: "Submissão" },
-  { href: "/#programacao", rotulo: "Programação" },
+  { href: "/programacao", rotulo: "Programação" },
   { href: "/#anais", rotulo: "Anais" },
   { href: "/validar-certificado", rotulo: "Validar certificado" },
 ];

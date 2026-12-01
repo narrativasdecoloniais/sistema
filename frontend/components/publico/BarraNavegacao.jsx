@@ -12,7 +12,9 @@ import styles from "./BarraNavegacao.module.scss";
 
 const ANCORAS = [
   { href: "/#submissao", rotulo: "Submissão" },
-  { href: "/#programacao", rotulo: "Programação" },
+  // Página própria (e não a âncora da dobra da home): a programação completa
+  // precisa de link que se compartilhe, se imprima e se encontre na busca.
+  { href: "/programacao", rotulo: "Programação" },
   { href: "/#anais", rotulo: "Anais" },
 ];
 
