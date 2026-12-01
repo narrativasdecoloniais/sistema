@@ -138,6 +138,8 @@ export default function CartaoInscricaoParticipante({
               <td class="hora">${horario}</td>
               <td>
                 <strong>${escaparHtml(item.atividade.nome)}</strong>${
+                  item.atividade.local ? `<br/><span class="apoio">${escaparHtml(item.atividade.local)}</span>` : ""
+                }${
                   avisoAtividade(item.atividade, "COMPROVANTE")
                     ? `<br/><span class="destaque">${escaparHtml(item.atividade.destaque)}</span>`
                     : ""
@@ -316,6 +318,12 @@ export default function CartaoInscricaoParticipante({
                           <span className={styles.statusPonto} aria-hidden="true" />
                           {STATUS[entrada.item.status]?.rotulo}
                         </span>
+                        {entrada.item.atividade.local && (
+                          <span className={styles.itemApoio}>
+                            <MapPin size={14} strokeWidth={1.5} aria-hidden="true" />
+                            {entrada.item.atividade.local}
+                          </span>
+                        )}
                         {avisoAtividade(entrada.item.atividade, "COMPROVANTE") && (
                           <span className={styles.destaqueAtividade}>{entrada.item.atividade.destaque}</span>
                         )}
