@@ -158,8 +158,19 @@ export default function PresencaMonitoriaAba({ edicaoId }) {
         </p>
       )}
 
-      <section className={estilos.resumoPresenca} aria-label="Resumo por monitor">
-        <h3 className={estilos.tituloResumo}>Dias validados por monitor</h3>
+      <div className={estilos.topoPresenca}>
+        <p className={styles.textoApoio}>
+          Confira os dias de cada monitor e valide para liberar o certificado. Quem não conseguiu registrar pelo
+          celular pode ter a entrada lançada aqui.
+        </p>
+        <Botao type="button" onClick={() => setManual({ inscricaoId: "", dia: "", hora: "" })} disabled={dados.resumo.length === 0}>
+          <Plus size={18} strokeWidth={1.5} aria-hidden="true" />
+          Registrar presença manual
+        </Botao>
+      </div>
+
+      <details className={estilos.resumoPresenca}>
+        <summary className={estilos.tituloResumo}>Dias validados por monitor ({dados.resumo.length})</summary>
         {dados.resumo.length === 0 ? (
           <p className={styles.textoApoio}>Nenhum monitor selecionado.</p>
         ) : (
@@ -174,23 +185,15 @@ export default function PresencaMonitoriaAba({ edicaoId }) {
             ))}
           </ul>
         )}
-      </section>
+      </details>
 
       {linhas.length === 0 ? (
         <div className={styles.vazio}>
           <p>Nenhuma entrada registrada ainda.</p>
-          <Botao type="button" onClick={() => setManual({ inscricaoId: "", dia: "", hora: "" })} disabled={dados.resumo.length === 0}>
-            <Plus size={18} strokeWidth={1.5} aria-hidden="true" />
-            Registrar entrada manual
-          </Botao>
         </div>
       ) : (
         <div className={styles.tabelaWrapper}>
           <BotaoExportarTabela tabela={tabela} nomeArquivo="presenca-monitores" nomeAba="Presença">
-            <BotaoAcaoTabela onClick={() => setManual({ inscricaoId: "", dia: "", hora: "" })}>
-              <Plus size={16} strokeWidth={1.5} aria-hidden="true" />
-              Entrada manual
-            </BotaoAcaoTabela>
             {selecionadas.length > 0 && (
               <>
                 <BotaoAcaoTabela onClick={() => conferir(selecionadas, true)}>
@@ -248,7 +251,7 @@ export default function PresencaMonitoriaAba({ edicaoId }) {
       )}
 
       {manual && (
-        <Modal titulo="Registrar entrada manual" onFechar={() => setManual(null)}>
+        <Modal titulo="Registrar presença manual" onFechar={() => setManual(null)}>
           <form onSubmit={salvarManual} noValidate className={estilos.formManual}>
             <div>
               <label htmlFor="presencaManualMonitor" className={estilos.rotuloManual}>Monitor(a)</label>
