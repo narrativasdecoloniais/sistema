@@ -149,6 +149,10 @@ export default function MonitoriaParticipantePainel({ edicaoId, usuario }) {
         </p>
       </div>
 
+      {inscricao?.status === "SELECIONADO" && edicao.resultadoDivulgado && !editando && (
+        <PresencaMonitorCartao edicaoId={edicao.id} />
+      )}
+
       {temChamada && (
         <button type="button" className={styles.chamada} onClick={() => setLendoChamada(true)}>
           <FileText size={20} strokeWidth={1.5} aria-hidden="true" />
@@ -206,10 +210,6 @@ export default function MonitoriaParticipantePainel({ edicaoId, usuario }) {
             )}
           </div>
         </section>
-      )}
-
-      {inscricao?.status === "SELECIONADO" && edicao.resultadoDivulgado && !editando && (
-        <PresencaMonitorCartao edicaoId={edicao.id} />
       )}
 
       {!inscricao && !aberta && (

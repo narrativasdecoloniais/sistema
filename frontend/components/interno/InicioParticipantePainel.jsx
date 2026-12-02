@@ -167,7 +167,7 @@ function cardMonitoria({ edicao, monitoria }) {
       titulo: SITUACAO_MONITORIA[monitoria.status],
       detalhes: [`Entradas registradas hoje: ${presenca.registrosHoje} de 2.`],
       pendente: "Registre sua presença de hoje.",
-      acoes: [{ href, rotulo: "Registrar presença", principal: true }],
+      acoes: [{ href: `${href}?foco=presenca`, rotulo: "Registrar presença", principal: true }],
     };
   }
 

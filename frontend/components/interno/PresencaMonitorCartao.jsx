@@ -68,6 +68,12 @@ export default function PresencaMonitorCartao({ edicaoId }) {
     }
   }
 
+  // Vindo do card do Início: o cartão já está no topo; o botão ganha foco.
+  useEffect(() => {
+    const veioDoInicio = new URLSearchParams(window.location.search).get("foco") === "presenca";
+    if (veioDoInicio && estado?.aberta) document.getElementById("botao-registrar-entrada")?.focus();
+  }, [estado]);
+
   if (!estado?.configurada) return null;
 
   const diasAnteriores = estado.dias.filter((d) => d.dia !== estado.hoje);
@@ -100,7 +106,7 @@ export default function PresencaMonitorCartao({ edicaoId }) {
       {!estado.aberta && estado.mensagem && <p className={styles.apoio}>{estado.mensagem}</p>}
       {estado.aberta && (
         <div className={styles.acoes}>
-          <Botao type="button" carregando={registrando} disabled={estado.restantes === 0} onClick={registrar}>
+          <Botao id="botao-registrar-entrada" type="button" carregando={registrando} disabled={estado.restantes === 0} onClick={registrar}>
             <MapPin size={18} strokeWidth={1.5} aria-hidden="true" />
             {estado.restantes === 0 ? "Entradas de hoje registradas" : "Registrar entrada"}
           </Botao>
