@@ -112,3 +112,43 @@ export function divulgarResultadoMonitoria(edicaoId) {
 export function reenviarEmailsMonitoria(edicaoId) {
   return apiClient.post(`/edicoes/${edicaoId}/monitoria/emails/reenviar`, {});
 }
+
+// --- Lista de presença dos monitores ---------------------------------------
+
+// Participante: estado de hoje e registro de entrada (coordenadas lidas pelo
+// navegador; a distância é calculada no servidor).
+export function buscarMinhaPresencaMonitoria(edicaoId) {
+  return apiClient.get(`/participante/monitoria/${edicaoId}/presenca`);
+}
+
+export function registrarEntradaMonitoria(edicaoId, posicao) {
+  return apiClient.post(`/participante/monitoria/${edicaoId}/presenca`, posicao);
+}
+
+// Coordenação.
+export function listarPresencaMonitoria(edicaoId) {
+  return apiClient.get(`/edicoes/${edicaoId}/monitoria/presenca`);
+}
+
+export function conferirPresencaMonitoria(edicaoId, itens, validado, observacao) {
+  return apiClient.put(`/edicoes/${edicaoId}/monitoria/presenca/conferencia`, { itens, validado, observacao });
+}
+
+export function registrarEntradaManualMonitoria(edicaoId, dados) {
+  return apiClient.post(`/edicoes/${edicaoId}/monitoria/presenca/manual`, dados);
+}
+
+export function removerEntradaMonitoria(edicaoId, id) {
+  return apiClient.delete(`/edicoes/${edicaoId}/monitoria/presenca/${id}`);
+}
+
+// "2026-12-10" -> "10/12/2026".
+export function formatarDiaPresenca(dia) {
+  const [ano, mes, d] = dia.split("-");
+  return `${d}/${mes}/${ano}`;
+}
+
+// Instante real da entrada em horário de Brasília (UTC−3), "HH:mm".
+export function horaBrasiliaDe(instante) {
+  return new Date(new Date(instante).getTime() - 3 * 60 * 60 * 1000).toISOString().slice(11, 16);
+}

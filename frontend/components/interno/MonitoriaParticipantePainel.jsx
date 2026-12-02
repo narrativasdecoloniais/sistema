@@ -7,6 +7,7 @@ import Botao from "@/components/forms/Botao";
 import Modal from "./Modal";
 import ModalConfirmacao from "./ModalConfirmacao";
 import ConteudoRichText from "@/components/ConteudoRichText";
+import PresencaMonitorCartao from "./PresencaMonitorCartao";
 import FormularioMonitoria from "./FormularioMonitoria";
 import { useToast } from "./ToastProvider";
 import { formatarPeriodoEdicao } from "@/lib/publico";
@@ -205,6 +206,10 @@ export default function MonitoriaParticipantePainel({ edicaoId, usuario }) {
             )}
           </div>
         </section>
+      )}
+
+      {inscricao?.status === "SELECIONADO" && edicao.resultadoDivulgado && !editando && (
+        <PresencaMonitorCartao edicaoId={edicao.id} />
       )}
 
       {!inscricao && !aberta && (

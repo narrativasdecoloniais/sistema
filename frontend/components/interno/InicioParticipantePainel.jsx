@@ -158,6 +158,19 @@ function cardMonitoria({ edicao, monitoria }) {
     };
   }
 
+  const presenca = monitoria.presenca;
+  if (monitoria.status === "SELECIONADO" && presenca?.aberta && presenca.restantes > 0) {
+    return {
+      chave: "monitoria",
+      Icone: Handshake,
+      rotulo: "Monitoria",
+      titulo: SITUACAO_MONITORIA[monitoria.status],
+      detalhes: [`Entradas registradas hoje: ${presenca.registrosHoje} de 2.`],
+      pendente: "Registre sua presença de hoje.",
+      acoes: [{ href, rotulo: "Registrar presença", principal: true }],
+    };
+  }
+
   return {
     chave: "monitoria",
     Icone: Handshake,

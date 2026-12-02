@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowDown, ArrowUp, CalendarCheck, CheckSquare, FileText, ListChecks, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarCheck, MapPin, CheckSquare, FileText, ListChecks, Plus, Trash2 } from "lucide-react";
 import Botao from "@/components/forms/Botao";
 import CampoRichText from "@/components/forms/CampoRichText";
 import CabecalhoSecao from "./CabecalhoSecao";
@@ -36,6 +36,10 @@ export default function MonitoriaConfiguracaoForm({ edicaoId, edicao, aoSalvar }
   const [funcoes, setFuncoes] = useState(
     edicao.funcoesMonitoria.length > 0 ? edicao.funcoesMonitoria : FUNCOES_MONITORIA_PADRAO
   );
+  const [latitude, setLatitude] = useState(edicao.latitudePresencaMonitoria != null ? String(edicao.latitudePresencaMonitoria) : "");
+  const [longitude, setLongitude] = useState(edicao.longitudePresencaMonitoria != null ? String(edicao.longitudePresencaMonitoria) : "");
+  const [raio, setRaio] = useState(edicao.raioPresencaMonitoriaM != null ? String(edicao.raioPresencaMonitoriaM) : "");
+  const [lendoLocal, setLendoLocal] = useState(false);
   const [edital, setEdital] = useState(edicao.editalMonitoria || "");
   const [destaque, setDestaque] = useState(edicao.destaqueMonitoria || "");
   const [corFundoDestaque, setCorFundoDestaque] = useState(
@@ -61,6 +65,28 @@ export default function MonitoriaConfiguracaoForm({ edicaoId, edicao, aoSalvar }
   const contrasteDestaque =
     hexFundoDestaque && hexTextoDestaque ? contraste(hexFundoDestaque, hexTextoDestaque) : null;
 
+  // Preenche o centro com a posição de quem está configurando (no local do evento).
+  function usarMinhaLocalizacao() {
+    if (!navigator.geolocation) {
+      notificar("Este navegador não permite ler a localização.", "erro");
+      return;
+    }
+    setLendoLocal(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLatitude(pos.coords.latitude.toFixed(6));
+        setLongitude(pos.coords.longitude.toFixed(6));
+        if (!raio) setRaio("150");
+        setLendoLocal(false);
+      },
+      () => {
+        notificar("Não foi possível ler a localização. Permita o acesso no navegador ou digite as coordenadas.", "erro");
+        setLendoLocal(false);
+      },
+      { enableHighAccuracy: true, timeout: 15000 }
+    );
+  }
+
   function alterarFuncao(indice, valor) {
     setFuncoes((atual) => atual.map((funcao, i) => (i === indice ? valor : funcao)));
   }
@@ -83,6 +109,9 @@ export default function MonitoriaConfiguracaoForm({ edicaoId, edicao, aoSalvar }
       vagasMonitoria: vagas,
       funcoesMonitoria: funcoes.map((funcao) => funcao.trim()),
       // Tabela sem texto ainda conta como conteúdo.
+      latitudePresencaMonitoria: latitude,
+      longitudePresencaMonitoria: longitude,
+      raioPresencaMonitoriaM: raio,
       editalMonitoria: edital.replace(/<[^>]*>/g, "").trim() || edital.includes("<table") ? edital : null,
       destaqueMonitoria: destaque.trim() || null,
       corFundoDestaqueMonitoria: corFundoDestaque,
@@ -161,6 +190,31 @@ export default function MonitoriaConfiguracaoForm({ edicaoId, edicao, aoSalvar }
             onChange={(e) => setVagas(e.target.value)}
             erro={erros.vagasMonitoria}
           />
+        </div>
+      </div>
+
+      <div className={styles.secao}>
+        <CabecalhoSecao
+          Icone={MapPin}
+          titulo="Local de presença"
+          descricao="Os monitores selecionados registram até 2 entradas por dia, só dentro do raio abaixo. Preencha os três campos para ligar a lista de presença; vazios, ela fica desligada. Com ela ligada, o certificado de monitor só sai para quem tiver dia validado na conferência."
+        />
+        <div className={styles.camposSecao}>
+          <div className={styles.linha}>
+            <CampoTexto id="latitudePresencaMonitoria" rotulo="Latitude" inputMode="decimal" placeholder="-15.763300" value={latitude} onChange={(e) => setLatitude(e.target.value)} erro={erros.latitudePresencaMonitoria} />
+            <CampoTexto id="longitudePresencaMonitoria" rotulo="Longitude" inputMode="decimal" placeholder="-47.870000" value={longitude} onChange={(e) => setLongitude(e.target.value)} erro={erros.longitudePresencaMonitoria} />
+            <CampoTexto id="raioPresencaMonitoriaM" rotulo="Raio (metros)" type="number" min={10} value={raio} onChange={(e) => setRaio(e.target.value)} erro={erros.raioPresencaMonitoriaM} />
+          </div>
+          <div className={estilos.acoesLocal}>
+            <Botao type="button" variante="secundario" onClick={usarMinhaLocalizacao} disabled={lendoLocal}>
+              {lendoLocal ? "Lendo localização…" : "Usar minha localização atual"}
+            </Botao>
+            {latitude && longitude && (
+              <a href={`https://www.google.com/maps?q=${encodeURIComponent(latitude.replace(",", "."))},${encodeURIComponent(longitude.replace(",", "."))}`} target="_blank" rel="noopener noreferrer">
+                Conferir no mapa
+              </a>
+            )}
+          </div>
         </div>
       </div>
 

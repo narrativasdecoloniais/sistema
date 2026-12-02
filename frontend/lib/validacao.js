@@ -275,8 +275,34 @@ export function criarInclusaoMonitorSchema({ funcoesPermitidas, dataReferencia }
 
 const textoCienteMonitoria = z.string().trim().min(1, "Preencha o texto").max(500, "Use no máximo 500 caracteres");
 
+// Coordenada/raio da presença dos monitores: vazio = sem local definido.
+const coordenadaMonitoria = (min, max, rotulo) =>
+  z
+    .preprocess(
+      (valor) => (valor === "" || valor === null || valor === undefined ? null : Number(String(valor).replace(",", "."))),
+      z
+        .number({ invalid_type_error: `Informe uma ${rotulo} válida` })
+        .min(min, `${rotulo} fora do intervalo`)
+        .max(max, `${rotulo} fora do intervalo`)
+        .nullable()
+    )
+    .optional();
+
 export const configuracaoMonitoriaSchema = z
   .object({
+    latitudePresencaMonitoria: coordenadaMonitoria(-90, 90, "latitude"),
+    longitudePresencaMonitoria: coordenadaMonitoria(-180, 180, "longitude"),
+    raioPresencaMonitoriaM: z
+      .preprocess(
+        (valor) => (valor === "" || valor === null || valor === undefined ? null : Number(valor)),
+        z
+          .number({ invalid_type_error: "Informe um raio válido" })
+          .int("Informe um número inteiro")
+          .min(10, "O raio mínimo é 10 m")
+          .max(50000, "O raio máximo é 50.000 m")
+          .nullable()
+      )
+      .optional(),
     inicioInscricoesMonitoria: z.string().nullable(),
     fimInscricoesMonitoria: z.string().nullable(),
     vagasMonitoria: z

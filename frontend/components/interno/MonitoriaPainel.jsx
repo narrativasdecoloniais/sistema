@@ -8,6 +8,7 @@ import ModalConfirmacao from "./ModalConfirmacao";
 import CartoesContadores from "./CartoesContadores";
 import MonitoriaInscricoesTabela from "./MonitoriaInscricoesTabela";
 import MonitoriaConfiguracaoForm from "./MonitoriaConfiguracaoForm";
+import PresencaMonitoriaAba from "./PresencaMonitoriaAba";
 import DeclaracaoMonitoriaAba from "./DeclaracaoMonitoriaAba";
 import AcessoMonitoresForm from "./AcessoMonitoresForm";
 import { useToast } from "./ToastProvider";
@@ -154,6 +155,7 @@ export default function MonitoriaPainel({ edicaoId, edicaoNome, dadosIniciais, p
       <div className={styles.abas} role="tablist" aria-label="Seções da monitoria">
         {[
           { chave: "inscricoes", rotulo: "Inscrições" },
+          { chave: "presenca", rotulo: "Presença" },
           { chave: "declaracao", rotulo: "Declaração" },
           { chave: "configuracoes", rotulo: "Configurações" },
         ].map((aba) => (
@@ -180,6 +182,8 @@ export default function MonitoriaPainel({ edicaoId, edicaoNome, dadosIniciais, p
           inscricoes={inscricoes}
           recarregar={recarregar}
         />
+      ) : abaAtiva === "presenca" ? (
+        <PresencaMonitoriaAba edicaoId={edicaoId} />
       ) : abaAtiva === "declaracao" ? (
         <DeclaracaoMonitoriaAba edicaoId={edicaoId} />
       ) : (
