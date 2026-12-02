@@ -6,6 +6,8 @@ const {
   decisaoEmLoteSchema,
 } = require("../validators/monitoria.validators");
 const monitoriaService = require("../services/monitoria.service");
+const presencaMonitoriaService = require("../services/presencaMonitoria.service");
+const { conferenciaPresencaSchema, presencaManualSchema } = require("../validators/monitoria.validators");
 
 const listar = asyncHandler(async (req, res) => {
   const dados = await monitoriaService.listar(req.params.edicaoId);
@@ -57,7 +59,32 @@ const reenviarPendentes = asyncHandler(async (req, res) => {
   return res.json({ mensagem: "Envio dos e-mails pendentes iniciado." });
 });
 
+const listarPresenca = asyncHandler(async (req, res) => {
+  return res.json(await presencaMonitoriaService.listar(req.params.edicaoId));
+});
+
+const conferirPresenca = asyncHandler(async (req, res) => {
+  const { itens, validado, observacao } = conferenciaPresencaSchema.parse(req.body);
+  await presencaMonitoriaService.conferir(req.params.edicaoId, itens, validado, observacao, req.usuario.id);
+  return res.json({ mensagem: validado ? "Presença validada." : "Presença marcada como não validada." });
+});
+
+const registrarPresencaManual = asyncHandler(async (req, res) => {
+  const dados = presencaManualSchema.parse(req.body);
+  await presencaMonitoriaService.registrarManual(req.params.edicaoId, dados, req.usuario.id);
+  return res.status(201).json({ mensagem: "Entrada registrada." });
+});
+
+const removerPresenca = asyncHandler(async (req, res) => {
+  await presencaMonitoriaService.remover(req.params.edicaoId, req.params.id);
+  return res.json({ mensagem: "Entrada removida." });
+});
+
 module.exports = {
+  listarPresenca,
+  conferirPresenca,
+  registrarPresencaManual,
+  removerPresenca,
   listar,
   atualizarConfiguracao,
   definirAcessoMonitores,

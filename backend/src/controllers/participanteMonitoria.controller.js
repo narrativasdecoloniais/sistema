@@ -1,7 +1,17 @@
 const asyncHandler = require("../utils/asyncHandler");
 const monitoriaService = require("../services/monitoria.service");
+const presencaMonitoriaService = require("../services/presencaMonitoria.service");
 const certificadosService = require("../services/certificados.service");
 const { enviarPdf } = require("./certificados.controller");
+
+const presenca = asyncHandler(async (req, res) => {
+  return res.json(await presencaMonitoriaService.minhaPresenca(req.usuario.id, req.params.edicaoId));
+});
+
+const registrarPresenca = asyncHandler(async (req, res) => {
+  const resultado = await presencaMonitoriaService.registrar(req.usuario.id, req.params.edicaoId, req.body);
+  return res.status(201).json({ ...resultado, mensagem: "Entrada registrada." });
+});
 
 const buscar = asyncHandler(async (req, res) => {
   const estado = await monitoriaService.buscarMinha(req.usuario.id, req.params.edicaoId);
@@ -28,4 +38,4 @@ const declaracao = asyncHandler(async (req, res) => {
   return enviarPdf(res, pdf);
 });
 
-module.exports = { buscar, salvar, cancelar, declaracao };
+module.exports = { presenca, registrarPresenca, buscar, salvar, cancelar, declaracao };

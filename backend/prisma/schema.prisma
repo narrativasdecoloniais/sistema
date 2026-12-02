@@ -358,6 +358,10 @@ model Edicao {
   cienteDisponibilidadeMonitoria    String?
   cienteVoluntariaMonitoria         String?
   resultadoMonitoriaDivulgadoEm     DateTime?
+  // Local de presença dos monitores (centro + raio). Sem os três = presença desligada.
+  latitudePresencaMonitoria         Float?
+  longitudePresencaMonitoria        Float?
+  raioPresencaMonitoriaM            Int?
   // Segredo do QR code de credenciamento geral (credenciamento.service.js):
   // gerado na primeira vez que o admin abre o QR; trocar invalida o impresso.
   tokenCredenciamento               String?              @unique
@@ -613,6 +617,8 @@ model Edicao {
   pontosInteresse         EdicaoPontoInteresse[]
   inscricoes              InscricaoEdicao[]
   inscricoesMonitoria     InscricaoMonitoria[]
+  presencasMonitoria      PresencaMonitoria[]
+  conferenciasPresencaMonitoria ConferenciaPresencaMonitoria[]
   modalidadesSubmissao    ModalidadeSubmissao[]
   submissoes              Submissao[]
   gruposConteudo          GrupoConteudo[]
@@ -1371,10 +1377,60 @@ model InscricaoMonitoria {
   emailResultadoErro      String?
   createdAt               DateTime                 @default(now())
   updatedAt               DateTime                 @updatedAt
+  presencas               PresencaMonitoria[]
+  conferenciasPresenca    ConferenciaPresencaMonitoria[]
 
   @@unique([usuarioId, edicaoId])
   @@index([edicaoId, status])
   @@map("inscricoes_monitoria")
+}
+
+enum OrigemPresencaMonitoria {
+  GEOLOCALIZACAO
+  EQUIPE
+}
+
+// Entrada de um monitor (no máx. 2 por dia, imposto no service). `dia` é o dia
+// de Brasília (YYYY-MM-DD); `registradoEm` é o instante real. A distância é
+// calculada no servidor a partir das coordenadas enviadas.
+model PresencaMonitoria {
+  id                   String                  @id @default(uuid())
+  inscricaoMonitoriaId String
+  inscricaoMonitoria   InscricaoMonitoria      @relation(fields: [inscricaoMonitoriaId], references: [id], onDelete: Cascade)
+  edicaoId             String
+  edicao               Edicao                  @relation(fields: [edicaoId], references: [id], onDelete: Cascade)
+  dia                  String
+  registradoEm         DateTime                @default(now())
+  latitude             Float?
+  longitude            Float?
+  precisaoM            Float?
+  distanciaM           Float?
+  origem               OrigemPresencaMonitoria @default(GEOLOCALIZACAO)
+  registradaPorId      String?
+  createdAt            DateTime                @default(now())
+
+  @@index([inscricaoMonitoriaId, dia])
+  @@index([edicaoId, dia])
+  @@map("presencas_monitoria")
+}
+
+// Conferência da coordenação por monitor e dia; só dias validados contam para
+// o certificado de monitor quando a presença está configurada na edição.
+model ConferenciaPresencaMonitoria {
+  id                   String             @id @default(uuid())
+  inscricaoMonitoriaId String
+  inscricaoMonitoria   InscricaoMonitoria @relation(fields: [inscricaoMonitoriaId], references: [id], onDelete: Cascade)
+  edicaoId             String
+  edicao               Edicao             @relation(fields: [edicaoId], references: [id], onDelete: Cascade)
+  dia                  String
+  validado             Boolean
+  observacao           String?
+  conferidoPorId       String?
+  conferidoEm          DateTime           @default(now())
+
+  @@unique([inscricaoMonitoriaId, dia])
+  @@index([edicaoId, dia])
+  @@map("conferencias_presenca_monitoria")
 }
 
 model InscricaoAtividade {

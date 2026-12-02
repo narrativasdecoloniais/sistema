@@ -164,6 +164,19 @@ const acessoMonitoresSchema = z.object({
     .transform((secoes) => [...new Set(secoes)]),
 });
 
+function coordenadaOpcional(min, max, rotulo) {
+  return z
+    .preprocess(
+      (valor) => (valor === "" ? null : typeof valor === "string" ? valor.replace(",", ".") : valor),
+      z.coerce
+        .number({ invalid_type_error: `Informe uma ${rotulo.toLowerCase()} válida` })
+        .min(min, `${rotulo} fora do intervalo`)
+        .max(max, `${rotulo} fora do intervalo`)
+        .nullable()
+    )
+    .optional();
+}
+
 const configuracaoMonitoriaSchema = z
   .object({
     inicioInscricoesMonitoria: dataOpcional("Informe uma data de início válida").optional(),
@@ -195,6 +208,19 @@ const configuracaoMonitoriaSchema = z
       .optional(),
     corFundoDestaqueMonitoria: corPublicaSchema.nullable(),
     corTextoDestaqueMonitoria: corPublicaSchema.nullable(),
+    latitudePresencaMonitoria: coordenadaOpcional(-90, 90, "Latitude"),
+    longitudePresencaMonitoria: coordenadaOpcional(-180, 180, "Longitude"),
+    raioPresencaMonitoriaM: z
+      .preprocess(
+        (valor) => (valor === "" ? null : valor),
+        z.coerce
+          .number({ invalid_type_error: "Informe um raio válido" })
+          .int("Informe um número inteiro")
+          .min(10, "O raio mínimo é 10 m")
+          .max(50000, "O raio máximo é 50.000 m")
+          .nullable()
+      )
+      .optional(),
     cienteFormacaoMonitoria: textoCiente.optional(),
     cienteDisponibilidadeMonitoria: textoCiente.optional(),
     cienteVoluntariaMonitoria: textoCiente.optional(),
@@ -225,7 +251,23 @@ const decisaoEmLoteSchema = z.object({
   status: z.enum(STATUS, { errorMap: () => ({ message: "Situação inválida" }) }),
 });
 
+const DIA = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Dia inválido");
+
+const conferenciaPresencaSchema = z.object({
+  itens: z.array(z.object({ inscricaoId: z.string().uuid(), dia: DIA })).min(1, "Selecione ao menos um dia").max(500),
+  validado: z.boolean(),
+  observacao: z.string().trim().max(500, "Use no máximo 500 caracteres").nullish(),
+});
+
+const presencaManualSchema = z.object({
+  inscricaoId: z.string().uuid("Selecione o monitor"),
+  dia: DIA,
+  hora: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Horário inválido").optional(),
+});
+
 module.exports = {
+  conferenciaPresencaSchema,
+  presencaManualSchema,
   criarInscricaoMonitoriaSchema,
   criarInclusaoMonitorSchema,
   configuracaoMonitoriaSchema,

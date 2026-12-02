@@ -5,6 +5,7 @@ const {
   formatarDocumento,
   formatarDataLongaBrasilia,
 } = require("../utils/marcadoresCertificado");
+const presencaMonitoriaService = require("./presencaMonitoria.service");
 const { SELECT_CRITERIO_CARTA, filtroCartaAceite } = require("../utils/criterioCartaAceite");
 
 // Quem tem direito a cada tipo de certificado numa edição, e o snapshot dos
@@ -201,12 +202,38 @@ function itemAvaliador(edicao, usuario, vinculo) {
   };
 }
 
+// Com a presença configurada na edição, só entra quem tem ao menos um dia
+// validado pela coordenação (e os dias validados vão no marcador
+// {{diasPresenca}}); sem configuração vale a regra antiga (todo SELECIONADO).
 async function monitor(db, edicao) {
-  const inscricoes = await db.inscricaoMonitoria.findMany({
-    where: { edicaoId: edicao.id, status: "SELECIONADO" },
-    select: { funcoes: true, usuario: { select: CAMPOS_USUARIO } },
+  const config = await db.edicao.findUnique({
+    where: { id: edicao.id },
+    select: { latitudePresencaMonitoria: true, longitudePresencaMonitoria: true, raioPresencaMonitoriaM: true },
   });
-  return inscricoes.filter((i) => contaValida(i.usuario)).map((i) => itemMonitor(edicao, i.usuario, i.funcoes));
+  const comPresenca = presencaMonitoriaService.presencaConfigurada(config || {});
+  const inscricoes = await db.inscricaoMonitoria.findMany({
+    where: {
+      edicaoId: edicao.id,
+      status: "SELECIONADO",
+      ...(comPresenca ? { conferenciasPresenca: { some: { validado: true } } } : {}),
+    },
+    select: {
+      funcoes: true,
+      usuario: { select: CAMPOS_USUARIO },
+      ...(comPresenca ? { conferenciasPresenca: { where: { validado: true }, select: { dia: true } } } : {}),
+    },
+  });
+  return inscricoes
+    .filter((i) => contaValida(i.usuario))
+    .map((i) => {
+      const item = itemMonitor(edicao, i.usuario, i.funcoes);
+      if (comPresenca) {
+        const dias = i.conferenciasPresenca.map((c) => c.dia);
+        item.dados.diasPresenca = presencaMonitoriaService.formatarDiasValidados(dias);
+        item.dados.quantidadeDiasPresenca = String(dias.length);
+      }
+      return item;
+    });
 }
 
 function itemMonitor(edicao, usuario, funcoes) {

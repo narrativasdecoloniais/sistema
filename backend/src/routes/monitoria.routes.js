@@ -15,6 +15,11 @@ router.get("/", monitoriaController.listar);
 router.put("/acesso-monitores", autorizar("ADMIN"), monitoriaController.definirAcessoMonitores);
 router.patch("/configuracao", monitoriaController.atualizarConfiguracao);
 router.post("/", monitoriaController.incluir);
+// Lista de presença dos monitores (rotas fixas antes de /:id).
+router.get("/presenca", monitoriaController.listarPresenca);
+router.put("/presenca/conferencia", monitoriaController.conferirPresenca);
+router.post("/presenca/manual", monitoriaController.registrarPresencaManual);
+router.delete("/presenca/:id", monitoriaController.removerPresenca);
 router.post("/status-em-lote", monitoriaController.definirStatusEmLote);
 router.post("/divulgar", monitoriaController.divulgar);
 router.post("/emails/reenviar", monitoriaController.reenviarPendentes);

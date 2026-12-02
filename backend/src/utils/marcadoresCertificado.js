@@ -34,7 +34,11 @@ const ESPECIFICOS = {
     { chave: "trabalhosAvaliados", descricao: "quantidade de trabalhos avaliados" },
     { chave: "areas", descricao: "áreas temáticas do avaliador" },
   ],
-  MONITOR: [{ chave: "funcoes", descricao: "funções da monitoria" }],
+  MONITOR: [
+    { chave: "funcoes", descricao: "funções da monitoria" },
+    { chave: "diasPresenca", descricao: "dias de presença validados pela coordenação (vazio sem lista de presença)" },
+    { chave: "quantidadeDiasPresenca", descricao: "quantidade de dias de presença validados" },
+  ],
   ATUACAO_ATIVIDADE: [
     { chave: "funcao", descricao: "tipo de participação (ex. Mediador(a), Conferencista)" },
     { chave: "atividade", descricao: "nome da atividade" },

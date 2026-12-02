@@ -41,6 +41,9 @@ const CAMPOS_EDICAO = {
   cienteDisponibilidadeMonitoria: true,
   cienteVoluntariaMonitoria: true,
   resultadoMonitoriaDivulgadoEm: true,
+  latitudePresencaMonitoria: true,
+  longitudePresencaMonitoria: true,
+  raioPresencaMonitoriaM: true,
 };
 
 const CAMPOS_USUARIO = {

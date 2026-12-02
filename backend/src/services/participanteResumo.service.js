@@ -1,3 +1,4 @@
+const presencaMonitoriaService = require("./presencaMonitoria.service");
 const prisma = require("../config/prisma");
 const inscricoesAbertas = require("../utils/inscricoesAbertas");
 const inscricoesMonitoriaAbertas = require("../utils/inscricoesMonitoriaAbertas");
@@ -63,6 +64,16 @@ async function resumoInscricao(usuarioId, edicao) {
   };
 }
 
+// Presença do monitor hoje (só para SELECIONADO); falha aqui não derruba o resumo.
+async function resumoPresenca(usuarioId, edicaoId) {
+  try {
+    const p = await presencaMonitoriaService.minhaPresenca(usuarioId, edicaoId);
+    return { aberta: p.aberta, restantes: p.restantes, registrosHoje: p.registrosHoje.length };
+  } catch {
+    return null;
+  }
+}
+
 // Sem edital publicado a monitoria não existe para o participante.
 async function resumoMonitoria(usuarioId, edicao) {
   if (!edicao.editalMonitoria) return null;
@@ -84,6 +95,7 @@ async function resumoMonitoria(usuarioId, edicao) {
     // Incluída pela organização e ainda não completada (ver dadosPendentes
     // em monitoria.service.js).
     dadosPendentes: Boolean(inscricao?.incluidaPorId && !inscricao.cienteEm && inscricao.status !== "CANCELADA"),
+    presenca: status === "SELECIONADO" ? await resumoPresenca(usuarioId, edicao.id) : null,
   };
 }
 
