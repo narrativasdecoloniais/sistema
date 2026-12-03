@@ -149,11 +149,17 @@
 
 .campos {
   display: grid;
-  grid-template-columns: 2fr 1fr 1fr;
+  grid-template-columns: 2fr 1fr 1fr 1fr;
   gap: 0.75rem;
 
+  // No celular a busca ocupa a linha e os seletores vão dois a dois, para a
+  // lista aparecer mais cedo.
   @media (max-width: 760px) {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    > :first-child {
+      grid-column: 1 / -1;
+    }
   }
 }
 
@@ -173,6 +179,8 @@
 }
 
 .entrada {
+  width: 100%;
+  min-width: 0;
   min-height: 44px;
   padding: 0.55rem 0.75rem;
   background: var(--papel);
@@ -281,15 +289,19 @@
 .atalhoDia {
   display: flex;
   flex-direction: column;
+  align-items: center;
+  justify-content: center;
   gap: 0.1rem;
   min-height: 44px;
   padding: 0.4rem 0.9rem;
+  background: none;
   border-radius: 4px;
   border: 1px solid transparent;
+  font-family: var(--font-archivo), sans-serif;
   color: var(--barro);
-  text-decoration: none;
+  cursor: pointer;
 
-  &:hover {
+  &:hover:not(:disabled) {
     border-color: var(--ocre);
   }
 
@@ -297,12 +309,27 @@
     outline: 2px solid var(--barro);
     outline-offset: 2px;
   }
+
+  &[aria-pressed="true"] {
+    background: var(--barro);
+    border-color: var(--barro);
+    color: var(--papel);
+  }
+
+  &:disabled {
+    color: var(--texto-suave);
+    opacity: 0.5;
+    cursor: default;
+  }
 }
 
-.atalhoDiaVazio {
-  color: var(--texto-suave);
-  opacity: 0.5;
-  pointer-events: none;
+.atalhoTodos {
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.atalhoTotal {
+  font-size: 0.75rem;
 }
 
 .atalhoDiaSemana {
@@ -322,7 +349,6 @@
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  scroll-margin-top: 90px;
 }
 
 .rotuloDia {
@@ -371,6 +397,15 @@
 .horaFim {
   font-size: 0.85rem;
   color: var(--texto-suave);
+}
+
+.diaTodo {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.3;
+  text-transform: uppercase;
+  color: var(--barro);
 }
 
 .corpo {

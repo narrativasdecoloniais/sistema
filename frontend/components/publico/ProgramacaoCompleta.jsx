@@ -16,6 +16,7 @@ import {
 import { avisoAtividade } from "@/lib/avisoAtividade";
 import { estiloCoresPersonalizadas } from "@/lib/cores";
 import { paraNumeroRomano } from "@/lib/romanos";
+import { hojeIngenuo } from "@/lib/horarioBrasilia";
 import { baixarPdfProgramacao } from "@/lib/pdfProgramacao";
 import {
   buscarInscricaoEdicao,
@@ -24,7 +25,12 @@ import {
 } from "@/lib/participanteInscricoes";
 import {
   FILTROS_VAZIOS,
+  OPCOES_HORARIO,
+  TODOS_OS_DIAS,
   ancoraDoDia,
+  diaDaAncora,
+  diaVisivel,
+  duraODiaTodo,
   filtrarProgramacao,
   linkDaAtividade,
   locaisDaProgramacao,
@@ -55,16 +61,16 @@ function fimComDia(atividade) {
   return mesmoDia ? hora : `${hora} (${formatarDiaAtividade(atividade.fimAtividade).dataCurta})`;
 }
 
-// Programação completa da edição: todos os dias de uma vez, um abaixo do
-// outro (sem abas que escondam dia e sem carrossel por horário — a dobra da
-// home usa os dois e foi justamente onde as pessoas não acharam o que
-// procuravam), com filtros, PDF e, para quem está logado, a situação da
-// própria inscrição em cada atividade. Serve ao visitante e ao participante:
+// Programação completa da edição: um dia por vez (todos de uma vez ficava uma
+// listagem imensa; "Todos os dias" continua à mão), sem carrossel por horário,
+// com filtros, PDF e, para quem está logado, a situação da própria inscrição
+// em cada atividade. Serve ao visitante e ao participante:
 // é a mesma página nos dois casos.
 export default function ProgramacaoCompleta({ edicao, atividades, temEdicaoAtual = false, logado = false }) {
   const { notificar } = useToast();
 
   const [filtros, setFiltros] = useState(FILTROS_VAZIOS);
+  const [diaEscolhido, setDiaEscolhido] = useState(null);
   const [estado, setEstado] = useState(null);
   const [salvando, setSalvando] = useState(null);
   const [cancelando, setCancelando] = useState(null);
@@ -117,6 +123,21 @@ export default function ProgramacaoCompleta({ edicao, atividades, temEdicaoAtual
   );
   const dias = useMemo(() => agruparAtividadesPorDia(filtradas), [filtradas]);
   const todosOsDias = useMemo(() => agruparAtividadesPorDia(atividades), [atividades]);
+
+  const diaAtivo = diaVisivel(dias, diaEscolhido, hojeIngenuo());
+  const diasNaTela = diaAtivo === TODOS_OS_DIAS ? dias : dias.filter((dia) => dia.chave === diaAtivo);
+
+  // O dia vai na URL (#dia-AAAA-MM-DD), para voltar da página de uma atividade
+  // ou compartilhar o link sem cair em outro dia.
+  useEffect(() => {
+    const chave = diaDaAncora(window.location.hash);
+    if (chave) setDiaEscolhido(chave);
+  }, []);
+
+  function escolherDia(chave) {
+    setDiaEscolhido(chave);
+    window.history.replaceState(window.history.state, "", `#${ancoraDoDia(chave)}`);
+  }
 
   function alterarFiltro(campo, valor) {
     setFiltros((atual) => ({ ...atual, [campo]: valor }));
@@ -307,6 +328,22 @@ export default function ProgramacaoCompleta({ edicao, atividades, temEdicaoAtual
                     </select>
                   </label>
 
+                  <label className={styles.campo}>
+                    <span className={styles.rotuloCampo}>Horário</span>
+                    <select
+                      value={filtros.horario}
+                      onChange={(evento) => alterarFiltro("horario", evento.target.value)}
+                      className={styles.entrada}
+                    >
+                      <option value="">Todos</option>
+                      {OPCOES_HORARIO.map((opcao) => (
+                        <option key={opcao.valor} value={opcao.valor}>
+                          {opcao.rotulo}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
                   {locais.length > 0 && (
                     <label className={styles.campo}>
                       <span className={styles.rotuloCampo}>Local</span>
@@ -362,23 +399,34 @@ export default function ProgramacaoCompleta({ edicao, atividades, temEdicaoAtual
               </section>
 
               {todosOsDias.length > 1 && (
-                <nav className={styles.diasAtalho} aria-label="Ir para um dia">
+                <nav className={styles.diasAtalho} aria-label="Escolher o dia">
                   {todosOsDias.map((dia) => {
                     const { diaSemana, dataCurta, completo } = formatarDiaAtividade(dia.inicioIso);
-                    const visivel = dias.some((filtrado) => filtrado.chave === dia.chave);
+                    const total = dias.find((filtrado) => filtrado.chave === dia.chave)?.atividades.length || 0;
                     return (
-                      <a
+                      <button
                         key={dia.chave}
-                        href={`#${ancoraDoDia(dia.chave)}`}
-                        aria-label={completo}
-                        aria-disabled={visivel ? undefined : "true"}
-                        className={`${styles.atalhoDia} ${visivel ? "" : styles.atalhoDiaVazio}`}
+                        type="button"
+                        onClick={() => escolherDia(dia.chave)}
+                        disabled={total === 0}
+                        aria-pressed={diaAtivo === dia.chave}
+                        aria-label={`${completo}: ${total === 1 ? "1 atividade" : `${total} atividades`}`}
+                        className={styles.atalhoDia}
                       >
                         <span className={styles.atalhoDiaSemana}>{diaSemana}</span>
                         <span className={styles.atalhoDataCurta}>{dataCurta}</span>
-                      </a>
+                        {temFiltroAtivo(filtros) && <span className={styles.atalhoTotal}>{total}</span>}
+                      </button>
                     );
                   })}
+                  <button
+                    type="button"
+                    onClick={() => escolherDia(TODOS_OS_DIAS)}
+                    aria-pressed={diaAtivo === TODOS_OS_DIAS}
+                    className={`${styles.atalhoDia} ${styles.atalhoTodos}`}
+                  >
+                    Todos os dias
+                  </button>
                 </nav>
               )}
 
@@ -390,14 +438,15 @@ export default function ProgramacaoCompleta({ edicao, atividades, temEdicaoAtual
                   </button>
                 </p>
               ) : (
-                dias.map((dia) => (
-                  <section key={dia.chave} id={ancoraDoDia(dia.chave)} className={styles.dia}>
+                diasNaTela.map((dia) => (
+                  <section key={dia.chave} className={styles.dia}>
                     <h2 className={styles.rotuloDia}>
                       {capitalizar(formatarDiaAtividade(dia.inicioIso).completo)}
                     </h2>
 
                     <ul className={styles.lista}>
-                      {dia.atividades.map((atividade) => {
+                      {/* As do dia todo vão para o fim: não disputam o topo com a agenda por horário. */}
+                      {[...dia.atividades].sort((a, b) => duraODiaTodo(a) - duraODiaTodo(b)).map((atividade) => {
                         const inscricao = minhas.get(atividade.id);
                         const comVagas = vagasPorAtividade.get(atividade.id);
                         const conflito = inscricao ? null : conflitoCom(atividade);
@@ -412,6 +461,7 @@ export default function ProgramacaoCompleta({ edicao, atividades, temEdicaoAtual
                                 {formatarHoraCurta(atividade.inicioAtividade)}
                               </span>
                               <span className={styles.horaFim}>{fimComDia(atividade)}</span>
+                              {duraODiaTodo(atividade) && <span className={styles.diaTodo}>O dia todo</span>}
                             </div>
 
                             <div className={styles.corpo}>
