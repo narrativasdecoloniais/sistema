@@ -208,7 +208,7 @@ export default function PresencaAtividade({ edicaoId, edicao, atividadeResumo, a
 
       <CartaoQrCode
         titulo="QR code de presença"
-        descricao={`Afixe no local da atividade. Funciona de 30 minutos antes do início até o fim, no horário de Brasília${
+        descricao={`Afixe no local da atividade. Funciona de 30 minutos antes do início até o fim do dia, no horário de Brasília${
           dados?.atividade.janela ? (dados.atividade.janela.aberta ? " — aberto agora." : `: ${dados.atividade.janela.mensagem}`) : "."
         }`}
         evento={edicao.nome}

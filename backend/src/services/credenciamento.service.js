@@ -70,7 +70,9 @@ function janelaEvento(edicao) {
 function janelaAtividade(atividade) {
   const agora = agoraIngenuo();
   const abre = new Date(new Date(atividade.inicioAtividade).getTime() - MINUTOS_ANTES_DA_ATIVIDADE * 60 * 1000);
+  // Vale até o fim do dia em que a atividade termina, não só até o término.
   const fecha = new Date(atividade.fimAtividade);
+  fecha.setUTCHours(23, 59, 59, 999);
   if (agora < abre) {
     return {
       aberta: false,
@@ -78,7 +80,7 @@ function janelaAtividade(atividade) {
     };
   }
   if (agora > fecha) {
-    return { aberta: false, mensagem: `A presença pelo QR code encerrou às ${formatarHora(fecha)} de ${formatarDia(fecha)}, no fim da atividade.` };
+    return { aberta: false, mensagem: `A presença pelo QR code encerrou no fim do dia ${formatarDia(fecha)}.` };
   }
   return { aberta: true, mensagem: null };
 }

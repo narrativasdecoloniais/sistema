@@ -40,7 +40,7 @@ export default function CredenciamentoQrCodesAba({ edicaoId, edicao, temAtividad
             QR codes das atividades
           </h2>
           <p className={styles.textoApoio}>
-            Um cartaz por atividade com inscrição, válido de 30 minutos antes do início até o fim. O QR de cada uma,
+            Um cartaz por atividade com inscrição, válido de 30 minutos antes do início até o fim do dia. O QR de cada uma,
             para baixar ou gerar de novo, fica na lista de presença dela, em Atividades.
           </p>
           <div>
