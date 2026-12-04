@@ -8,6 +8,8 @@ router.get("/", autorizarSecao("ATIVIDADES", "PROGRAMACAO"), atividadesControlle
 router.get("/:id", autorizarSecao("ATIVIDADES", "PROGRAMACAO"), atividadesController.buscarPorId);
 router.post("/", autorizarSecao("ATIVIDADES", "PROGRAMACAO"), atividadesController.criar);
 router.patch("/:id", autorizarSecao("ATIVIDADES", "PROGRAMACAO"), atividadesController.atualizar);
+router.get("/:id/aviso-mudanca", autorizarSecao("ATIVIDADES", "PROGRAMACAO"), atividadesController.resumoAvisoMudanca);
+router.post("/:id/aviso-mudanca", autorizarSecao("ATIVIDADES", "PROGRAMACAO"), atividadesController.avisarMudanca);
 router.patch("/:id/horario", autorizarSecao("ATIVIDADES", "PROGRAMACAO"), atividadesController.atualizarHorario);
 router.post("/:id/duplicar", autorizarSecao("ATIVIDADES", "PROGRAMACAO"), atividadesController.duplicar);
 // Mover inscritos mexe nas inscrições, então vale também para quem só tem essa

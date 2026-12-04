@@ -217,7 +217,7 @@ export default function InscricaoEdicaoPainel({ edicaoId, usuario, abrirInscrica
     );
   }
 
-  const { edicao, aberta, jaInscritoNaEdicao, inscricaoAtual, atividades = [], apresentacoes = [] } = estado;
+  const { edicao, aberta, jaInscritoNaEdicao, inscricaoAtual, atividades = [], apresentacoes = [], emConflito = [] } = estado;
   const inscricoesAtividade = inscricaoAtual?.inscricoesAtividade || [];
   const inscricaoEdicao = inscricaoAtual?.inscricaoEdicao;
   const periodo = formatarPeriodoEdicao(edicao.dataInicio, edicao.dataFim);
@@ -240,6 +240,19 @@ export default function InscricaoEdicaoPainel({ edicaoId, usuario, abrirInscrica
         </div>
       )}
 
+      {emConflito.length > 0 && (
+        <div className={styles.aviso} role="alert">
+          <p>
+            Você tem atividades no mesmo horário. Escolha de qual vai participar e cancele a outra:{" "}
+            {inscricoesAtividade
+              .filter((item) => emConflito.includes(item.id))
+              .map((item) => `"${item.atividade.nome}"`)
+              .join(", ")}
+            .
+          </p>
+        </div>
+      )}
+
       {jaInscritoNaEdicao ? (
         <>
           {/* Comprovante primeiro: crachá e agenda são o que a pessoa vem
@@ -252,7 +265,12 @@ export default function InscricaoEdicaoPainel({ edicaoId, usuario, abrirInscrica
               inscricoesAtividade={inscricoesAtividade}
               apresentacoes={apresentacoes}
               nomeParticipante={usuario?.nome}
-              onCancelarAtividade={aberta ? (item) => setConfirmando({ tipo: "atividade", item }) : undefined}
+              onCancelarAtividade={
+                aberta || emConflito.length > 0
+                  ? (item) => setConfirmando({ tipo: "atividade", item })
+                  : undefined
+              }
+              podeCancelar={aberta ? undefined : (item) => emConflito.includes(item.id)}
               onEscolherAtividades={aberta && atividades.length > 0 ? abrirEscolhaAtividades : undefined}
             />
           </section>

@@ -13,6 +13,7 @@ import AtividadeForm from "./AtividadeForm";
 import CabecalhoTabela, { LinhaSemResultado } from "./CabecalhoTabela";
 import BotaoExportarTabela from "./BotaoExportarTabela";
 import useTabela from "./useTabela";
+import useAvisoMudanca from "./useAvisoMudanca";
 import { useToast } from "./ToastProvider";
 import { apiClient } from "@/lib/apiClient";
 import styles from "./AtividadesPainel.module.scss";
@@ -70,6 +71,7 @@ export default function AtividadesPainel({ edicaoId, atividadesIniciais, tiposAt
   const [transferindo, setTransferindo] = useState(null);
   const [promovendo, setPromovendo] = useState(null);
   const tabela = useTabela(atividades, COLUNAS);
+  const avisoMudanca = useAvisoMudanca(edicaoId);
 
   function abrirCriacao() {
     setAtividadeEmEdicao(null);
@@ -136,6 +138,7 @@ export default function AtividadesPainel({ edicaoId, atividadesIniciais, tiposAt
     fecharModal();
     router.refresh();
     verificarListaEspera(anterior, atividadeSalva);
+    avisoMudanca.verificar(anterior, atividadeSalva);
   }
 
   function aoDuplicar(atividadeCriada) {
@@ -325,7 +328,9 @@ export default function AtividadesPainel({ edicaoId, atividadesIniciais, tiposAt
         />
       )}
 
-      {promovendo && (
+      {avisoMudanca.modal}
+
+      {promovendo && !avisoMudanca.aberto && (
         <ModalPromoverListaEspera
           edicaoId={edicaoId}
           atividade={promovendo.atividade}

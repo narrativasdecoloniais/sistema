@@ -4,6 +4,7 @@ const inscricoesAbertas = require("../utils/inscricoesAbertas");
 const edicoesService = require("./edicoes.service");
 const inscricoesService = require("./inscricoes.service");
 const agendaParticipanteService = require("./agendaParticipante.service");
+const { agoraIngenuo } = require("../utils/horarioBrasilia");
 
 // Composição self-service sobre a engine edição-agnóstica de
 // inscricoes.service.js — mesma lógica de conflito de horário e vagas/lista
@@ -76,7 +77,25 @@ async function buscarEstado(usuarioId, edicaoId) {
     inscricoesService.buscarEstadoInscricao(edicaoId, usuarioId),
     listarApresentacoes(usuarioId, edicao),
   ]);
-  return { edicao, aberta: inscricoesAbertas(edicao), ...estado, apresentacoes };
+  const emConflito = idsEmConflito(estado.inscricaoAtual?.inscricoesAtividade || []);
+  return { edicao, aberta: inscricoesAbertas(edicao), ...estado, apresentacoes, emConflito };
+}
+
+// Inscrições em atividades que coincidem com outra da mesma pessoa (a
+// organização mudou um horário) e ainda não começaram: podem ser canceladas
+// mesmo com as inscrições encerradas, para a pessoa escolher com qual fica.
+function idsEmConflito(inscricoesAtividade) {
+  const agora = agoraIngenuo();
+  return inscricoesAtividade
+    .filter(
+      (item) =>
+        !item.presencaEm &&
+        item.atividade.inicioAtividade > agora &&
+        inscricoesAtividade.some(
+          (outra) => outra.id !== item.id && inscricoesService.haSobreposicao(item.atividade, outra.atividade)
+        )
+    )
+    .map((item) => item.id);
 }
 
 function exigirAberta(edicao) {
@@ -111,7 +130,12 @@ async function atualizarAdaptacao(usuarioId, edicaoId, adaptacao) {
 
 async function cancelarAtividade(usuarioId, edicaoId, inscricaoAtividadeId) {
   const edicao = await buscarPorId(edicaoId);
-  exigirAberta(edicao);
+  if (!inscricoesAbertas(edicao)) {
+    const { inscricaoAtual } = await inscricoesService.buscarEstadoInscricao(edicaoId, usuarioId);
+    if (!idsEmConflito(inscricaoAtual?.inscricoesAtividade || []).includes(inscricaoAtividadeId)) {
+      exigirAberta(edicao);
+    }
+  }
   await inscricoesService.cancelarInscricaoAtividade(usuarioId, inscricaoAtividadeId);
 }
 

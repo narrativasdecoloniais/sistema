@@ -95,8 +95,11 @@ function haSobreposicao(a, b) {
   return a.inicioAtividade < b.fimAtividade && b.inicioAtividade < a.fimAtividade;
 }
 
-function validarSemConflitos(atividades) {
-  for (let i = 0; i < atividades.length; i += 1) {
+// `jaInscritas` não são comparadas entre si: se a organização mudou o horário de
+// uma delas e criou um conflito, isso não impede a pessoa de escolher outras.
+function validarSemConflitos(novas, jaInscritas = []) {
+  const atividades = [...novas, ...jaInscritas];
+  for (let i = 0; i < novas.length; i += 1) {
     for (let j = i + 1; j < atividades.length; j += 1) {
       if (haSobreposicao(atividades[i], atividades[j])) {
         throw new ErroHttp(
@@ -146,7 +149,7 @@ async function finalizarInscricao({ usuarioId, edicaoId, atividadeIds, adaptacao
     atividadesJaInscritas = inscricoesAnteriores.map((inscricao) => inscricao.atividade);
   }
 
-  validarSemConflitos([...atividadesJaInscritas, ...atividadesSelecionadas]);
+  validarSemConflitos(atividadesSelecionadas, atividadesJaInscritas);
 
   const idsCriadosAgora = await prisma.$transaction(async (tx) => {
     await tx.inscricaoEdicao.upsert({

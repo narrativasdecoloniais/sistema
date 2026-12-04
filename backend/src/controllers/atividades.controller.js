@@ -6,10 +6,12 @@ const {
   transferirInscritosPreviaSchema,
   transferirInscritosSchema,
   promoverListaEsperaSchema,
+  avisoMudancaSchema,
 } = require("../validators/atividades.validators");
 const transferenciaInscritosService = require("../services/transferenciaInscritos.service");
 const promocaoListaEsperaService = require("../services/promocaoListaEspera.service");
 const atividadesService = require("../services/atividades.service");
+const avisoMudancaService = require("../services/avisoMudancaAtividade.service");
 const edicoesService = require("../services/edicoes.service");
 const tiposAtividadeService = require("../services/tiposAtividade.service");
 const tiposParticipacaoService = require("../services/tiposParticipacao.service");
@@ -142,7 +144,22 @@ const promoverListaEspera = asyncHandler(async (req, res) => {
   return res.json({ resultado });
 });
 
+const resumoAvisoMudanca = asyncHandler(async (req, res) => {
+  await garantirEdicao(req.params.edicaoId);
+  const resumo = await avisoMudancaService.resumo(req.params.edicaoId, req.params.id);
+  return res.json({ resumo });
+});
+
+const avisarMudanca = asyncHandler(async (req, res) => {
+  await garantirEdicao(req.params.edicaoId);
+  const dados = avisoMudancaSchema.parse(req.body);
+  const resultado = await avisoMudancaService.enviar(req.params.edicaoId, req.params.id, dados);
+  return res.json({ resultado });
+});
+
 module.exports = {
+  resumoAvisoMudanca,
+  avisarMudanca,
   listaEsperaDaAtividade,
   promoverListaEspera,
   listar,

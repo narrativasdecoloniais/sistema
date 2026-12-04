@@ -123,7 +123,19 @@ const promoverListaEsperaSchema = z.object({
   avisarPorEmail: z.boolean().default(true),
 });
 
+// Aviso aos inscritos depois de mudar horário/local: `anterior` é como a
+// atividade estava antes de salvar.
+const avisoMudancaSchema = z.object({
+  anterior: z.object({
+    inicioAtividade: z.coerce.date(),
+    fimAtividade: z.coerce.date(),
+    local: z.string().max(500).nullish(),
+  }),
+  observacao: z.string().trim().max(500, "A observação deve ter até 500 caracteres.").optional(),
+});
+
 module.exports = {
+  avisoMudancaSchema,
   atividadeSchema,
   atividadeHorarioSchema,
   transferirInscritosPreviaSchema,

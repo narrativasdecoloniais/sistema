@@ -10,6 +10,7 @@ import ptBrLocale from "@fullcalendar/core/locales/pt-br";
 import Botao from "@/components/forms/Botao";
 import Modal from "./Modal";
 import AtividadeForm from "./AtividadeForm";
+import useAvisoMudanca from "./useAvisoMudanca";
 import ModalDuplicarAtividade from "./ModalDuplicarAtividade";
 import SeletorDiaProgramacao from "./SeletorDiaProgramacao";
 import CampoTexto from "./CampoTexto";
@@ -116,6 +117,7 @@ function renderizarEvento(arg) {
 }
 
 export default function ProgramacaoPainel({ edicao, atividadesIniciais, tiposAtividade, tiposParticipacao }) {
+  const avisoMudanca = useAvisoMudanca(edicao.id);
   const router = useRouter();
   const { notificar } = useToast();
   const edicaoId = edicao.id;
@@ -199,6 +201,7 @@ export default function ProgramacaoPainel({ edicao, atividadesIniciais, tiposAti
   }
 
   function aoSalvarFormulario(atividadeSalva) {
+    avisoMudanca.verificar(atividadeEmEdicao, atividadeSalva);
     setAtividades((atual) => {
       const jaExiste = atual.some((item) => item.id === atividadeSalva.id);
       return jaExiste
@@ -233,6 +236,7 @@ export default function ProgramacaoPainel({ edicao, atividadesIniciais, tiposAti
   }
 
   async function aoMudarHorario(info) {
+    const anterior = atividades.find((item) => item.id === info.event.id);
     try {
       const resposta = await apiClient.patch(`/edicoes/${edicaoId}/atividades/${info.event.id}/horario`, {
         inicioAtividade: info.event.start.toISOString(),
@@ -242,6 +246,7 @@ export default function ProgramacaoPainel({ edicao, atividadesIniciais, tiposAti
         atual.map((item) => (item.id === resposta.atividade.id ? resposta.atividade : item))
       );
       notificar("Horário atualizado com sucesso.");
+      avisoMudanca.verificar(anterior, resposta.atividade);
       router.refresh();
     } catch (erro) {
       notificar(erro.message, "erro");
@@ -437,6 +442,8 @@ export default function ProgramacaoPainel({ edicao, atividadesIniciais, tiposAti
           />
         </Modal>
       )}
+
+      {avisoMudanca.modal}
 
       {duplicandoAtividade && (
         <ModalDuplicarAtividade

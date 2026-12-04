@@ -83,6 +83,7 @@ export default function CartaoInscricaoParticipante({
   apresentacoes = [],
   nomeParticipante,
   onCancelarAtividade,
+  podeCancelar,
   onEscolherAtividades,
 }) {
   const [qrCracha, setQrCracha] = useState(null);
@@ -341,7 +342,7 @@ export default function CartaoInscricaoParticipante({
                       </div>
                     )}
 
-                    {entrada.tipo === "atividade" && onCancelarAtividade && (
+                    {entrada.tipo === "atividade" && onCancelarAtividade && (!podeCancelar || podeCancelar(entrada.item)) && (
                       <button
                         type="button"
                         className={styles.cancelar}
