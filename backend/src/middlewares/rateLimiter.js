@@ -1,8 +1,9 @@
 const rateLimit = require("express-rate-limit");
 const { producao } = require("../config/env");
 
-function criarLimitador(maxProducao) {
+function criarLimitador(maxProducao, opcoes = {}) {
   return rateLimit({
+    ...opcoes,
     windowMs: 15 * 60 * 1000,
     max: producao ? maxProducao : 1000,
     standardHeaders: true,
@@ -11,10 +12,15 @@ function criarLimitador(maxProducao) {
   });
 }
 
-// Ações que guardam senha/token ou disparam e-mail pra um endereço arbitrário
-// (login, cadastro, recuperação de senha, magic links) — alvo real de força
-// bruta ou spam, ficam num limite baixo por IP.
-const limitadorSensivel = criarLimitador(20);
+// Ações que guardam token ou disparam e-mail pra um endereço arbitrário
+// (cadastro, recuperação de senha, magic links) — alvo real de força
+// bruta ou spam, ficam num limite baixo por IP — não tão baixo que trave um
+// evento inteiro atrás do mesmo Wi-Fi.
+const limitadorSensivel = criarLimitador(60);
+
+// Login: só as tentativas que falham contam, senão quem acerta a senha gasta o
+// limite de todo mundo que está na mesma rede/IP.
+const limitadorLogin = criarLimitador(100, { skipSuccessfulRequests: true });
 
 // Demais passos dos mesmos fluxos (consultas, continuação de sessão já
 // identificada, finalização) — não são alvo de força bruta, mas um fluxo
@@ -35,4 +41,4 @@ const limitadorPorUsuario = rateLimit({
   message: { mensagem: "Muitas tentativas. Aguarde alguns minutos e tente novamente." },
 });
 
-module.exports = { limitadorSensivel, limitadorPadrao, limitadorPorUsuario };
+module.exports = { limitadorLogin, limitadorSensivel, limitadorPadrao, limitadorPorUsuario };
