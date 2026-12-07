@@ -1,0 +1,97 @@
+// Aba "Periódico" da tela de Anais: dados do periódico e volumes anteriores.
+
+.aba {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+
+  a {
+    color: var(--acento);
+    text-underline-offset: 3px;
+
+    &:focus-visible {
+      outline: 2px solid var(--acento);
+      outline-offset: 2px;
+    }
+  }
+}
+
+.acoesVolumes {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.inputOculto {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.listaVolumes {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--borda);
+}
+
+.volume {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--borda);
+
+  @media (max-width: 720px) {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+.dadosVolume {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.eyebrowVolume {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--texto-suave);
+}
+
+.tituloVolume {
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--texto);
+  overflow-wrap: anywhere;
+}
+
+.metaVolume {
+  font-size: 0.8125rem;
+  color: var(--texto-suave);
+  overflow-wrap: anywhere;
+}
+
+.pendente {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--alerta);
+}
+
+.acoesVolume {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}

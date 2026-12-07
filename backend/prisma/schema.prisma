@@ -297,8 +297,8 @@ model RefreshToken {
 }
 
 model Edicao {
-  id                                String               @id @default(uuid())
-  numero                            Int                  @unique
+  id                                String                      @id @default(uuid())
+  numero                            Int                         @unique
   nome                              String
   descricao                         String?
   dataInicio                        DateTime?
@@ -313,7 +313,7 @@ model Edicao {
   // inscrições antes do fim da janela; nunca abre fora dela. Para reabrir
   // antes do fim, o gestor desmarca; a data ainda manda se abre ou não
   // (ver backend/src/utils/inscricoesAbertas.js).
-  inscricoesEncerradasManualmente   Boolean              @default(false)
+  inscricoesEncerradasManualmente   Boolean                     @default(false)
   // Resultado das submissões (ver resultadoSubmissoes.service.js): divulgado
   // uma única vez por edição; o prazo vale para todas as correções pedidas
   // (APROVADO_COM_RESSALVAS e APROVADO_FORMATACAO).
@@ -322,8 +322,8 @@ model Edicao {
   // Quem tem direito à carta de aceite (utils/criterioCartaAceite.js),
   // configurado em Submissões › Carta de aceite: as decisões aceitas e se
   // ressalvas/formatação só entram com a correção concluída.
-  cartaAceiteDecisoes               DecisaoAvaliacao[]   @default([APROVADO, APROVADO_COM_RESSALVAS, APROVADO_FORMATACAO])
-  cartaAceiteExigirCorrecao         Boolean              @default(true)
+  cartaAceiteDecisoes               DecisaoAvaliacao[]          @default([APROVADO, APROVADO_COM_RESSALVAS, APROVADO_FORMATACAO])
+  cartaAceiteExigirCorrecao         Boolean                     @default(true)
   // Quem recebe o certificado de presença em atividade
   // (certificadosElegiveis.js#presencaAtividade), escolhido no cartão do tipo
   // na aba Emitidos de Certificados.
@@ -343,7 +343,7 @@ model Edicao {
   // sempre existe para a organização, mas só chega aos autores e ao público
   // ("3º a apresentar", numeração da lista) com isto ligado; desligado, os
   // trabalhos aparecem por título (utils/ordemApresentacao.js).
-  apresentacaoComOrdem              Boolean              @default(false)
+  apresentacaoComOrdem              Boolean                     @default(false)
   // Monitoria (monitoria.service.js): janela de inscrição própria — mesma
   // regra de inscricoesAbertas.js, sem as duas datas fica fechada —, vagas
   // (só informativo, não bloqueia), catálogo de funções que o candidato
@@ -352,12 +352,12 @@ model Edicao {
   inicioInscricoesMonitoria         DateTime?
   fimInscricoesMonitoria            DateTime?
   vagasMonitoria                    Int?
-  funcoesMonitoria                  String[]             @default([])
+  funcoesMonitoria                  String[]                    @default([])
   // Seções do painel admin que os monitores com situação SELECIONADO desta
   // edição acessam (só esta edição) — definido só por ADMIN. Nunca inclui
   // PARTICIPANTES nem MONITORIA (utils/acessoMonitor.js).
-  secoesMonitores                   SecaoAdmin[]         @default([])
-  editalMonitoria                   String?              @db.Text
+  secoesMonitores                   SecaoAdmin[]                @default([])
+  editalMonitoria                   String?                     @db.Text
   // Selo de destaque abaixo do título de /monitoria (texto livre, ex.: "Com
   // certificado de 60h"). Nulo = sem selo. Cores: token da paleta pública ou
   // hex, como corTextoHero; nulas = fundo barro e texto papel.
@@ -377,8 +377,8 @@ model Edicao {
   raioPresencaMonitoriaM            Int?
   // Segredo do QR code de credenciamento geral (credenciamento.service.js):
   // gerado na primeira vez que o admin abre o QR; trocar invalida o impresso.
-  tokenCredenciamento               String?              @unique
-  slug                              String?              @unique
+  tokenCredenciamento               String?                     @unique
+  slug                              String?                     @unique
   cargaHorariaTotal                 Int?
   instagram                         String?
   facebook                          String?
@@ -391,25 +391,25 @@ model Edicao {
   pais                              String?
   estado                            String?
   cidade                            String?
-  fusoHorario                       String?              @default("America/Sao_Paulo")
-  notificarAlteracoes               Boolean              @default(true)
+  fusoHorario                       String?                     @default("America/Sao_Paulo")
+  notificarAlteracoes               Boolean                     @default(true)
   // Cor de fundo/texto/ícone/búzio/borda em toda a página pública da edição:
   // String livre, não enum — aceita um token da paleta curada (ex. "BARRO")
   // ou um hex literal (ex. "#3366CC") escolhido livremente no seletor
   // "Personalizada" do admin (ver CampoCorSecao.jsx/lib/cores.js no
   // frontend, corSchema em edicoes.validators.js no backend).
-  corFundoRealizadores              String               @default("BARRO")
+  corFundoRealizadores              String                      @default("BARRO")
   // Opacidade (0-100) do fundo de Realizadores — mesmo mecanismo de
   // opacidadeFundoHero acima (mistura corFundoRealizadores com --papel via
   // CSS color-mix(), ver .realizadores em page.module.scss).
-  opacidadeFundoRealizadores        Int                  @default(100)
+  opacidadeFundoRealizadores        Int                         @default(100)
   // Liga/desliga a faixa lateral (definida em faixaHero*) nesta seção — mesmo
   // mecanismo de mostrarFaixaApresentacao/Modalidades/Agenda/Publicacoes
   // abaixo, ver FaixaLateral em PaginaInicialConteudo.jsx.
-  mostrarFaixaRealizadores          Boolean              @default(true)
-  corFundoApoiadores                String               @default("BARRO")
-  opacidadeFundoApoiadores          Int                  @default(100)
-  mostrarFaixaApoiadores            Boolean              @default(true)
+  mostrarFaixaRealizadores          Boolean                     @default(true)
+  corFundoApoiadores                String                      @default("BARRO")
+  opacidadeFundoApoiadores          Int                         @default(100)
+  mostrarFaixaApoiadores            Boolean                     @default(true)
   // Logo customizada da Hero, enviada pelo gestor em SVG. Guardada como texto
   // (não no GCS) porque precisa ser injetada inline no DOM para reaproveitar
   // o efeito de reveal mascarado (rolo de tinta) — uma URL consumida via
@@ -427,22 +427,22 @@ model Edicao {
   // Cores da Hero, customizáveis por edição. PAPEL como default de
   // corFundoHero preserva a aparência atual (a Hero hoje não define fundo
   // próprio).
-  corFundoHero                      String               @default("PAPEL")
+  corFundoHero                      String                      @default("PAPEL")
   // Opacidade (0-100) do fundo da Hero — mistura corFundoHero com o --papel
   // por trás via CSS color-mix() (ver .hero em page.module.scss). 100 =
   // opaco, aparência atual. Só se aplica quando fundoHeroTipo = COR.
-  opacidadeFundoHero                Int                  @default(100)
+  opacidadeFundoHero                Int                         @default(100)
   // Fundo da Hero pode ser cor sólida (corFundoHero/opacidadeFundoHero acima,
   // compartilhados entre breakpoints) ou uma imagem — aí sim com um arquivo
   // por breakpoint (desktop/mobile), já que a Hero muda muito de proporção
   // entre os dois e uma imagem só distorceria ou cortaria mal num dos casos.
   // Reusa TipoFaixaHero (COR/IMAGEM/NENHUMA) por já existir — NENHUMA não é
   // oferecido na UI de fundo (fundo sempre precisa de algo).
-  fundoHeroTipo                     TipoFaixaHero        @default(COR)
+  fundoHeroTipo                     TipoFaixaHero               @default(COR)
   imagemFundoHeroDesktop            String?
   imagemFundoHeroMobile             String?
-  corTextoHero                      String               @default("TINTA")
-  corBuzioHero                      String               @default("BUZIO")
+  corTextoHero                      String                      @default("TINTA")
+  corBuzioHero                      String                      @default("BUZIO")
   // Faixas decorativas encostadas nas laterais da Hero (ver page.module.scss,
   // .heroFaixa) — cor independente do fundo/texto/búzio. Configuráveis
   // separadamente pra desktop e mobile (o gestor pode, por exemplo, usar uma
@@ -452,18 +452,18 @@ model Edicao {
   // gestor (imagemFaixaHero*, URL no GCS — imagem raster comum, ao contrário
   // da logo, então não precisa ser inline: repete verticalmente via CSS
   // background-repeat).
-  faixaHeroTipoDesktop              TipoFaixaHero        @default(COR)
-  corFaixaHeroDesktop               String               @default("OCRE")
+  faixaHeroTipoDesktop              TipoFaixaHero               @default(COR)
+  corFaixaHeroDesktop               String                      @default("OCRE")
   imagemFaixaHeroDesktop            String?
   // Largura em px — substitui o clamp() fluido que era fixo em código
   // (layout.module.scss) por um valor fixo escolhido pelo gestor. Também
   // usado pela BarraNavegacao (ajusta o próprio padding, ver
   // EdicaoExibidaContext.jsx) pra não ficar por baixo da faixa.
-  larguraFaixaHeroDesktop           Int                  @default(96)
-  faixaHeroTipoMobile               TipoFaixaHero        @default(COR)
-  corFaixaHeroMobile                String               @default("OCRE")
+  larguraFaixaHeroDesktop           Int                         @default(96)
+  faixaHeroTipoMobile               TipoFaixaHero               @default(COR)
+  corFaixaHeroMobile                String                      @default("OCRE")
   imagemFaixaHeroMobile             String?
-  larguraFaixaHeroMobile            Int                  @default(40)
+  larguraFaixaHeroMobile            Int                         @default(40)
   // Liga/desliga a faixa lateral só na Hero — os campos acima continuam
   // sendo a definição compartilhada (estilo) usada por todas as seções;
   // NENHUMA em faixaHeroTipo* ainda é o "desligar em toda a página" (não
@@ -471,30 +471,30 @@ model Edicao {
   // mesmo mecanismo de mostrarFaixaApresentacao/Modalidades/Agenda/
   // Publicacoes/Realizadores abaixo — a Hero era a única seção sem essa
   // independência.
-  mostrarFaixaHero                  Boolean              @default(true)
+  mostrarFaixaHero                  Boolean                     @default(true)
   // Cores da navbar pública, customizáveis por edição — dois estados (Topo:
   // antes de rolar; Rolado: depois de rolar, ou sempre nas rotas sem Hero).
   // Defaults reproduzem exatamente a aparência hoje hardcoded em
   // BarraNavegacao.module.scss. navMesmoEstilo, quando true, faz o estado
   // Rolado usar as cores do Topo (ver BarraNavegacao.jsx).
-  fundoNavTopoTipo                  TipoFundoNav         @default(TRANSPARENTE)
-  corFundoNavTopo                   String               @default("PAPEL")
-  corTextoNavTopo                   String               @default("TINTA")
-  corIconeNavTopo                   String               @default("TINTA")
-  corBordaNavTopo                   String               @default("TINTA")
-  corFundoNavRolado                 String               @default("CERRADO")
-  corTextoNavRolado                 String               @default("PAPEL")
-  corIconeNavRolado                 String               @default("BUZIO")
-  corBordaNavRolado                 String               @default("BUZIO")
-  navMesmoEstilo                    Boolean              @default(false)
+  fundoNavTopoTipo                  TipoFundoNav                @default(TRANSPARENTE)
+  corFundoNavTopo                   String                      @default("PAPEL")
+  corTextoNavTopo                   String                      @default("TINTA")
+  corIconeNavTopo                   String                      @default("TINTA")
+  corBordaNavTopo                   String                      @default("TINTA")
+  corFundoNavRolado                 String                      @default("CERRADO")
+  corTextoNavRolado                 String                      @default("PAPEL")
+  corIconeNavRolado                 String                      @default("BUZIO")
+  corBordaNavRolado                 String                      @default("BUZIO")
+  navMesmoEstilo                    Boolean                     @default(false)
   // Cor das abas de âncora (.ancoraBotao — Submissão/Programação/Anais, ver
   // BarraNavegacao.jsx). Par único (não Topo/Rolado, diferente das cores
   // acima) — mesmo mecanismo de corFundoBotaoApresentacao/
   // corFundoBotaoCardModalidades. O hover é automático (opacity reduzido em
   // cima da própria cor escolhida, ver .ancoraBotao em
   // BarraNavegacao.module.scss), sem campo próprio no banco.
-  corFundoBotaoNav                  String               @default("BARRO")
-  corTextoBotaoNav                  String               @default("PAPEL")
+  corFundoBotaoNav                  String                      @default("BARRO")
+  corTextoBotaoNav                  String                      @default("PAPEL")
   // Demais dobras da página pública, cada uma com sua própria rota no admin
   // (.../pagina/apresentacao, /modalidades, /agenda, /publicacoes). Mesmos 3
   // eixos independentes da Hero (corFundo+opacidadeFundo misturados via
@@ -503,24 +503,24 @@ model Edicao {
   // conteúdo daquela seção já vem da API de atividades, só a aparência muda.
   tituloApresentacao                String?
   corpoApresentacao                 String?
-  corFundoApresentacao              String               @default("PAPEL")
-  opacidadeFundoApresentacao        Int                  @default(100)
-  corTextoApresentacao              String               @default("TINTA")
-  corBuzioApresentacao              String               @default("BARRO")
+  corFundoApresentacao              String                      @default("PAPEL")
+  opacidadeFundoApresentacao        Int                         @default(100)
+  corTextoApresentacao              String                      @default("TINTA")
+  corBuzioApresentacao              String                      @default("BARRO")
   // Botões "Inscreva-se"/"Conheça o GPDES" desta seção (.inscricaoCta/
   // .gpdesCta) — par único de cor compartilhado pelos dois, igual ao botão
   // de Modalidades (corFundoBotaoCard*/corTextoBotaoCard* abaixo): o
   // secundário vira uma versão em contorno da mesma cor do primário, em
   // vez de cada botão ter seu próprio eixo. Sem "Card" no nome porque,
   // diferente de Modalidades, esses botões não ficam dentro de um card.
-  corFundoBotaoApresentacao         String               @default("BARRO")
-  corTextoBotaoApresentacao         String               @default("PAPEL")
+  corFundoBotaoApresentacao         String                      @default("BARRO")
+  corTextoBotaoApresentacao         String                      @default("PAPEL")
   tituloModalidades                 String?
   corpoModalidades                  String?
-  corFundoModalidades               String               @default("PAPEL")
-  opacidadeFundoModalidades         Int                  @default(100)
-  corTextoModalidades               String               @default("TINTA")
-  corBuzioModalidades               String               @default("BUZIO")
+  corFundoModalidades               String                      @default("PAPEL")
+  opacidadeFundoModalidades         Int                         @default(100)
+  corTextoModalidades               String                      @default("TINTA")
+  corBuzioModalidades               String                      @default("BUZIO")
   // Cor dos cards dentro de Modalidades/Agenda (.modalidadeCartao/
   // CardAtividadeProgramacao) — eixo à parte da seção em volta. Defaults
   // reproduzem a aparência hardcoded de hoje (fundo color-mix(ocre 6%,
@@ -532,33 +532,33 @@ model Edicao {
   // Modalidades (.modalidadeCtaPrimario/.modalidadeLink) — o link de
   // Agenda (.detalhes) não tem preenchimento, então não corre o mesmo
   // risco e não ganha cor própria. Publicações não tem cards.
-  corFundoCardModalidades           String               @default("OCRE")
-  opacidadeFundoCardModalidades     Int                  @default(6)
-  corTextoCardModalidades           String               @default("TINTA")
-  corTextoSecundarioCardModalidades String               @default("TINTA")
-  corAcentoCardModalidades          String               @default("BARRO")
-  corFundoBotaoCardModalidades      String               @default("BARRO")
-  corTextoBotaoCardModalidades      String               @default("PAPEL")
-  corFundoAgenda                    String               @default("PAPEL")
-  opacidadeFundoAgenda              Int                  @default(100)
-  corTextoAgenda                    String               @default("TINTA")
-  corBuzioAgenda                    String               @default("BUZIO")
-  corFundoCardAgenda                String               @default("OCRE")
-  opacidadeFundoCardAgenda          Int                  @default(6)
-  corTextoCardAgenda                String               @default("TINTA")
-  corTextoSecundarioCardAgenda      String               @default("TINTA")
-  corAcentoCardAgenda               String               @default("BARRO")
+  corFundoCardModalidades           String                      @default("OCRE")
+  opacidadeFundoCardModalidades     Int                         @default(6)
+  corTextoCardModalidades           String                      @default("TINTA")
+  corTextoSecundarioCardModalidades String                      @default("TINTA")
+  corAcentoCardModalidades          String                      @default("BARRO")
+  corFundoBotaoCardModalidades      String                      @default("BARRO")
+  corTextoBotaoCardModalidades      String                      @default("PAPEL")
+  corFundoAgenda                    String                      @default("PAPEL")
+  opacidadeFundoAgenda              Int                         @default(100)
+  corTextoAgenda                    String                      @default("TINTA")
+  corBuzioAgenda                    String                      @default("BUZIO")
+  corFundoCardAgenda                String                      @default("OCRE")
+  opacidadeFundoCardAgenda          Int                         @default(6)
+  corTextoCardAgenda                String                      @default("TINTA")
+  corTextoSecundarioCardAgenda      String                      @default("TINTA")
+  corAcentoCardAgenda               String                      @default("BARRO")
   tituloPublicacoes                 String?
   corpoPublicacoes                  String?
-  corFundoPublicacoes               String               @default("PAPEL")
-  opacidadeFundoPublicacoes         Int                  @default(100)
-  corTextoPublicacoes               String               @default("TINTA")
-  corBuzioPublicacoes               String               @default("BUZIO")
+  corFundoPublicacoes               String                      @default("PAPEL")
+  opacidadeFundoPublicacoes         Int                         @default(100)
+  corTextoPublicacoes               String                      @default("TINTA")
+  corBuzioPublicacoes               String                      @default("BUZIO")
   // Seção "Localização" (mapa + lista de pontos de interesse) — sem búzio
   // porque essa seção não usa o marcador Búzio (ver PaginaInicialConteudo.jsx).
-  corFundoLocalizacao               String               @default("PAPEL")
-  opacidadeFundoLocalizacao         Int                  @default(100)
-  corTextoLocalizacao               String               @default("TINTA")
+  corFundoLocalizacao               String                      @default("PAPEL")
+  opacidadeFundoLocalizacao         Int                         @default(100)
+  corTextoLocalizacao               String                      @default("TINTA")
   // Guia da dobra Localização: texto de abertura (texto puro, nulo = sem
   // texto) e um texto de apresentação por tipo de ponto, em
   // { [tipoPontoInteresseId]: "texto" } — por edição, porque cita datas e
@@ -573,37 +573,37 @@ model Edicao {
   // destaque barro).
   tituloComissoes                   String?
   corpoComissoes                    String?
-  corFundoComissoes                 String               @default("PAPEL")
-  opacidadeFundoComissoes           Int                  @default(100)
-  corTextoComissoes                 String               @default("TINTA")
-  corBuzioComissoes                 String               @default("BUZIO")
-  corFundoCardComissoes             String               @default("PAPEL")
-  opacidadeFundoCardComissoes       Int                  @default(100)
-  corTextoCardComissoes             String               @default("TINTA")
-  corTextoSecundarioCardComissoes   String               @default("TINTA")
-  corAcentoCardComissoes            String               @default("BARRO")
+  corFundoComissoes                 String                      @default("PAPEL")
+  opacidadeFundoComissoes           Int                         @default(100)
+  corTextoComissoes                 String                      @default("TINTA")
+  corBuzioComissoes                 String                      @default("BUZIO")
+  corFundoCardComissoes             String                      @default("PAPEL")
+  opacidadeFundoCardComissoes       Int                         @default(100)
+  corTextoCardComissoes             String                      @default("TINTA")
+  corTextoSecundarioCardComissoes   String                      @default("TINTA")
+  corAcentoCardComissoes            String                      @default("BARRO")
   // Faixa lateral (cor/imagem/largura definidas nos campos faixaHero* acima)
   // é renderizada por cada seção que a mantiver ligada (ver FaixaLateral em
   // PaginaInicialConteudo.jsx) — esses 6 campos só dizem se aquela seção
   // específica participa ou não. Default true preserva o comportamento atual
   // (faixa contínua em todas as seções).
-  mostrarFaixaApresentacao          Boolean              @default(true)
-  mostrarFaixaModalidades           Boolean              @default(true)
-  mostrarFaixaAgenda                Boolean              @default(true)
-  mostrarFaixaPublicacoes           Boolean              @default(true)
-  mostrarFaixaLocalizacao           Boolean              @default(true)
-  mostrarFaixaComissoes             Boolean              @default(true)
+  mostrarFaixaApresentacao          Boolean                     @default(true)
+  mostrarFaixaModalidades           Boolean                     @default(true)
+  mostrarFaixaAgenda                Boolean                     @default(true)
+  mostrarFaixaPublicacoes           Boolean                     @default(true)
+  mostrarFaixaLocalizacao           Boolean                     @default(true)
+  mostrarFaixaComissoes             Boolean                     @default(true)
   // Aparência compartilhada por TODAS as páginas de detalhe de atividade
   // (.../atividades/[slug]) — não por atividade individual (uma tentativa
   // anterior de personalização por atividade foi revertida). Mesmos 3 eixos
   // independentes das demais dobras (corFundo+opacidadeFundo via color-mix,
   // corTexto/corBuzio à parte) — ver DetalheAtividade.jsx no público e
   // AparenciaAtividadesForm.jsx no admin (.../pagina/atividades).
-  corFundoAtividades                String               @default("PAPEL")
-  opacidadeFundoAtividades          Int                  @default(100)
-  corTextoAtividades                String               @default("TINTA")
-  corBuzioAtividades                String               @default("BARRO")
-  mostrarFaixaAtividades            Boolean              @default(true)
+  corFundoAtividades                String                      @default("PAPEL")
+  opacidadeFundoAtividades          Int                         @default(100)
+  corTextoAtividades                String                      @default("TINTA")
+  corBuzioAtividades                String                      @default("BARRO")
+  mostrarFaixaAtividades            Boolean                     @default(true)
   // Mensagem de contribuição voluntária (ex. pedido de doação via PIX) na
   // etapa final da inscrição pública — não é uma dobra da home, por isso
   // sem cor/opacidade/faixa como as acima. Só aparece no público quando
@@ -611,7 +611,7 @@ model Edicao {
   // copiar) é mutuamente exclusiva, controlada por tipoAcaoContribuicao.
   tituloContribuicao                String?
   corpoContribuicao                 String?
-  tipoAcaoContribuicao              TipoAcaoContribuicao @default(NENHUMA)
+  tipoAcaoContribuicao              TipoAcaoContribuicao        @default(NENHUMA)
   linkContribuicaoUrl               String?
   linkContribuicaoRotulo            String?
   copiaContribuicaoValor            String?
@@ -621,30 +621,30 @@ model Edicao {
   // Hero (upload vira URL do GCS via processarImagemEscalar em
   // edicoes.service.js).
   qrCodeContribuicao                String?
-  createdAt                         DateTime             @default(now())
-  updatedAt                         DateTime             @updatedAt
+  createdAt                         DateTime                    @default(now())
+  updatedAt                         DateTime                    @updatedAt
 
-  atividades              Atividade[]
-  realizadores            EdicaoRealizador[]
-  apoiadores              EdicaoApoiador[]
-  pontosInteresse         EdicaoPontoInteresse[]
-  inscricoes              InscricaoEdicao[]
-  inscricoesMonitoria     InscricaoMonitoria[]
-  presencasMonitoria      PresencaMonitoria[]
+  atividades                    Atividade[]
+  realizadores                  EdicaoRealizador[]
+  apoiadores                    EdicaoApoiador[]
+  pontosInteresse               EdicaoPontoInteresse[]
+  inscricoes                    InscricaoEdicao[]
+  inscricoesMonitoria           InscricaoMonitoria[]
+  presencasMonitoria            PresencaMonitoria[]
   conferenciasPresencaMonitoria ConferenciaPresencaMonitoria[]
-  modalidadesSubmissao    ModalidadeSubmissao[]
-  submissoes              Submissao[]
-  gruposConteudo          GrupoConteudo[]
-  avaliadores             AvaliadorEdicao[]
-  modelosEmailResultado   ModeloEmailResultado[]
-  modeloEmailApresentacao ModeloEmailApresentacao?
-  modeloEmailCracha       ModeloEmailCracha?
-  modelosCertificado      ModeloCertificado[]
-  certificados            Certificado[]
-  membrosEquipe           MembroEquipe[]
-  anais                   AnaisEdicao?
-  artigosAnais            ArtigoAnais[]
-  enviosEmail             EnvioEmail[]
+  modalidadesSubmissao          ModalidadeSubmissao[]
+  submissoes                    Submissao[]
+  gruposConteudo                GrupoConteudo[]
+  avaliadores                   AvaliadorEdicao[]
+  modelosEmailResultado         ModeloEmailResultado[]
+  modeloEmailApresentacao       ModeloEmailApresentacao?
+  modeloEmailCracha             ModeloEmailCracha?
+  modelosCertificado            ModeloCertificado[]
+  certificados                  Certificado[]
+  membrosEquipe                 MembroEquipe[]
+  anais                         AnaisEdicao?
+  artigosAnais                  ArtigoAnais[]
+  enviosEmail                   EnvioEmail[]
 
   @@map("edicoes")
 }
@@ -1366,14 +1366,14 @@ model InscricaoEdicao {
 // completa depois na área do participante, mesmo com a janela fechada) e
 // cienteEm fica nulo até ela marcar os "estou ciente".
 model InscricaoMonitoria {
-  id                      String                   @id @default(uuid())
+  id                      String                         @id @default(uuid())
   usuarioId               String
-  usuario                 Usuario                  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  usuario                 Usuario                        @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
   incluidaPorId           String?
-  incluidaPor             Usuario?                 @relation("MonitorIncluidoPor", fields: [incluidaPorId], references: [id], onDelete: SetNull)
+  incluidaPor             Usuario?                       @relation("MonitorIncluidoPor", fields: [incluidaPorId], references: [id], onDelete: SetNull)
   edicaoId                String
-  edicao                  Edicao                   @relation(fields: [edicaoId], references: [id], onDelete: Cascade)
-  dataNascimento          DateTime?                @db.Date
+  edicao                  Edicao                         @relation(fields: [edicaoId], references: [id], onDelete: Cascade)
+  dataNascimento          DateTime?                      @db.Date
   pronome                 String?
   telefone                String?
   cursoInstituicao        String?
@@ -1383,13 +1383,13 @@ model InscricaoMonitoria {
   adaptacoesNecessarias   String?
   cienteEm                DateTime?
   autorizacaoResponsavel  String?
-  status                  StatusInscricaoMonitoria @default(EM_ANALISE)
+  status                  StatusInscricaoMonitoria       @default(EM_ANALISE)
   posicaoListaEspera      Int?
   observacaoCoordenacao   String?
   emailResultadoEnviadoEm DateTime?
   emailResultadoErro      String?
-  createdAt               DateTime                 @default(now())
-  updatedAt               DateTime                 @updatedAt
+  createdAt               DateTime                       @default(now())
+  updatedAt               DateTime                       @updatedAt
   presencas               PresencaMonitoria[]
   conferenciasPresenca    ConferenciaPresencaMonitoria[]
 
@@ -1482,6 +1482,52 @@ enum LicencaAnais {
   CC_BY_ND
   CC_BY_NC_ND
   TODOS_DIREITOS_RESERVADOS
+}
+
+// O periódico "Anais do Narrativas" como um todo (registro único, id
+// "anais"): é o recurso contínuo registrado no ISSN, servido em /anais — uma
+// URL só, sem número de edição, reunindo todas as edições (orientação do
+// CBISSN). O ISSN é do título, não de uma edição.
+model PeriodicoAnais {
+  id              String   @id @default("anais")
+  titulo          String
+  subtitulo       String?
+  apresentacao    String?  @db.Text
+  issn            String?
+  editora         String?
+  localPublicacao String?
+  periodicidade   String?
+  updatedAt       DateTime @updatedAt
+
+  @@map("periodico_anais")
+}
+
+// Volume dos Anais publicado antes do sistema (III e IV edições), que só
+// existe como PDF. Cada um ganha página própria em /anais/<slug> — o CBISSN
+// não aceita o PDF solto, e Drive/Even3 não servem de hospedagem. O slug
+// divide o espaço de /anais/<slug> com Edicao.slug (checado nos dois lados).
+// Fica público quando tem PDF.
+model VolumeAnaisAnterior {
+  id              String       @id @default(uuid())
+  numeroEdicao    Int          @unique
+  slug            String       @unique
+  titulo          String
+  subtitulo       String?
+  anoEvento       Int?
+  anoPublicacao   Int?
+  localPublicacao String?
+  editora         String?
+  organizadores   String[]     @default([])
+  isbn            String?
+  licenca         LicencaAnais @default(CC_BY)
+  apresentacao    String?      @db.Text
+  pdfUrl          String?
+  pdfTamanho      Int?
+  pdfEnviadoEm    DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  @@map("volumes_anais_anteriores")
 }
 
 // Dados da publicação dos Anais de uma edição (1:1). Sem registro = Anais

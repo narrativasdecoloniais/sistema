@@ -11,6 +11,7 @@ import AnaisConfiguracaoForm from "./AnaisConfiguracaoForm";
 import AnaisArtigosAba from "./AnaisArtigosAba";
 import AnaisComentariosAba from "./AnaisComentariosAba";
 import AnaisArquivosAba from "./AnaisArquivosAba";
+import AnaisPeriodicoAba from "./AnaisPeriodicoAba";
 import styles from "../AvaliacaoSubmissoesPainel.module.scss";
 import estilos from "./AnaisPainel.module.scss";
 
@@ -132,6 +133,8 @@ export default function AnaisPainel({ edicaoId, painelInicial, artigosIniciais, 
     { chave: "trabalhos", rotulo: `Trabalhos (${artigos.length})` },
     { chave: "comentarios", rotulo: `Comentários (${comentarios.length})` },
     { chave: "arquivos", rotulo: "PDF e Word" },
+    // Vale para todas as edições (página /anais e volumes anteriores).
+    { chave: "periodico", rotulo: "Periódico e edições anteriores" },
   ];
 
   return (
@@ -216,6 +219,7 @@ export default function AnaisPainel({ edicaoId, painelInicial, artigosIniciais, 
           anais={anais}
           grupos={painel.grupos}
           cabecalhoArtigoPadrao={painel.cabecalhoArtigoPadrao}
+          issnPeriodico={painel.issnPeriodico}
           totalNoCriterio={contagens.publicados + contagens.ocultos}
           aoSalvar={async () => {
             await recarregarPainel();
@@ -252,6 +256,8 @@ export default function AnaisPainel({ edicaoId, painelInicial, artigosIniciais, 
           aoIniciar={recarregarPainel}
         />
       )}
+
+      {abaAtiva === "periodico" && <AnaisPeriodicoAba />}
 
       {confirmacao && (
         <ModalConfirmacao

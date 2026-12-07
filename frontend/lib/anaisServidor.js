@@ -15,11 +15,17 @@ async function requisitar(caminho) {
   }
 }
 
-export const listarEdicoesComAnais = cache(async () => {
+// Página do periódico: { periodico, edicoes, volumesAnteriores }.
+export const buscarPeriodicoAnais = cache(async () => {
   const dados = await requisitar("/publico/anais");
-  return dados?.edicoes || [];
+  return {
+    periodico: dados?.periodico || null,
+    edicoes: dados?.edicoes || [],
+    volumesAnteriores: dados?.volumesAnteriores || [],
+  };
 });
 
+// { tipo: "edicao", edicao, anais, artigos } ou { tipo: "volume", volume }.
 export const buscarAnaisDaEdicao = cache(async (edicaoSlug) =>
   requisitar(`/publico/anais/${encodeURIComponent(edicaoSlug)}`)
 );
@@ -30,5 +36,5 @@ export const buscarArtigoDosAnais = cache(async (edicaoSlug, artigoSlug) =>
 
 export async function listarSitemapAnais() {
   const dados = await requisitar("/publico/anais/sitemap");
-  return dados?.edicoes || [];
+  return { edicoes: dados?.edicoes || [], volumesAnteriores: dados?.volumesAnteriores || [] };
 }

@@ -1027,6 +1027,54 @@ export const anaisConfiguracaoSchema = z.object({
   credenciamentoExigido: z.string().min(1, "Escolha uma opção"),
 });
 
+// Periódico dos Anais e volumes anteriores — espelho de
+// backend/src/validators/periodicoAnais.validators.js.
+const anoOpcionalAnais = z
+  .union([z.literal(""), z.null(), z.coerce.number().int("Informe um ano válido").min(1900, "Informe um ano válido").max(2200, "Informe um ano válido")])
+  .optional();
+
+export const periodicoAnaisSchema = z.object({
+  titulo: z.string().trim().min(3, "Informe o título do periódico").max(300, "Use no máximo 300 caracteres"),
+  subtitulo: textoOpcionalAnais(300),
+  apresentacao: z.string().optional().nullable(),
+  issn: z
+    .string()
+    .trim()
+    .optional()
+    .refine((valor) => !valor || normalizarIssn(valor), "ISSN inválido — confira os 8 dígitos (ex. 1234-5679)"),
+  editora: textoOpcionalAnais(200),
+  localPublicacao: textoOpcionalAnais(120),
+  periodicidade: textoOpcionalAnais(60),
+});
+
+export const volumeAnaisAnteriorSchema = z.object({
+  numeroEdicao: z.coerce
+    .number({ invalid_type_error: "Informe o número da edição" })
+    .int("Informe o número da edição")
+    .min(1, "Informe o número da edição")
+    .max(200, "Informe o número da edição"),
+  slug: z
+    .string()
+    .trim()
+    .min(2, "Informe o endereço")
+    .max(80, "Use no máximo 80 caracteres")
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Use só letras minúsculas, números e hífens"),
+  titulo: z.string().trim().min(3, "Informe o título").max(300, "Use no máximo 300 caracteres"),
+  subtitulo: textoOpcionalAnais(300),
+  anoEvento: anoOpcionalAnais,
+  anoPublicacao: anoOpcionalAnais,
+  localPublicacao: textoOpcionalAnais(120),
+  editora: textoOpcionalAnais(200),
+  organizadores: z.array(z.string().trim().min(1, "Preencha o nome").max(200, "Use no máximo 200 caracteres")).max(30, "Cadastre no máximo 30 pessoas"),
+  isbn: z
+    .string()
+    .trim()
+    .optional()
+    .refine((valor) => !valor || isbnValido(valor), "ISBN inválido — confira os 10 ou 13 dígitos"),
+  licenca: z.string().min(1, "Escolha a licença"),
+  apresentacao: z.string().optional().nullable(),
+});
+
 export const comentarioAnaisSchema = z.object({
   texto: z
     .string()

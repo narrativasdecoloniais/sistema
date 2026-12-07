@@ -6,7 +6,7 @@ import { listarSitemapAnais } from "@/lib/anaisServidor";
 export const dynamic = "force-dynamic";
 
 export default async function sitemap() {
-  const edicoes = await listarSitemapAnais();
+  const { edicoes, volumesAnteriores } = await listarSitemapAnais();
   const entradas = [
     { url: `${URL_SITE}/`, changeFrequency: "weekly", priority: 1 },
     { url: `${URL_SITE}/anais`, changeFrequency: "monthly", priority: 0.8 },
@@ -26,6 +26,14 @@ export default async function sitemap() {
         priority: 0.6,
       });
     }
+  }
+  for (const volume of volumesAnteriores) {
+    entradas.push({
+      url: `${URL_SITE}/anais/${volume.slug}`,
+      lastModified: volume.atualizadoEm,
+      changeFrequency: "yearly",
+      priority: 0.7,
+    });
   }
   return entradas;
 }

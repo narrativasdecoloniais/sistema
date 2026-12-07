@@ -81,6 +81,7 @@ export default function AnaisConfiguracaoForm({
   grupos,
   totalNoCriterio,
   cabecalhoArtigoPadrao,
+  issnPeriodico,
   aoSalvar,
 }) {
   const { notificar } = useToast();
@@ -232,7 +233,7 @@ export default function AnaisConfiguracaoForm({
               id="anais-issn"
               rotulo="ISSN (opcional)"
               value={form.issn}
-              placeholder="0000-0000"
+              placeholder={issnPeriodico || "0000-0000"}
               maxLength={20}
               onChange={(e) => alterar("issn", e.target.value)}
               onBlur={() => setErros((atual) => ({ ...atual, issn: erroIdentificador("issn", form.issn) }))}
@@ -249,6 +250,11 @@ export default function AnaisConfiguracaoForm({
               erro={erros.isbn}
             />
           </div>
+          <p className={estilos.textoAutomatico}>
+            {issnPeriodico
+              ? `Em branco, o ISSN usado é o do periódico (${issnPeriodico}), definido na aba Periódico e edições anteriores.`
+              : "Em branco, vale o ISSN do periódico (aba Periódico e edições anteriores) quando ele for cadastrado."}
+          </p>
         </div>
       </div>
 

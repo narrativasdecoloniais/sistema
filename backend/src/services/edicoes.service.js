@@ -123,7 +123,16 @@ async function listarEdicoesAnteriores(numeroAtual) {
   });
 }
 
+// O slug da edição divide /anais/<slug> com os volumes anteriores dos Anais
+// (VolumeAnaisAnterior, ver periodicoAnais.service.js).
+async function garantirSlugLivreDosVolumes(slug) {
+  if (!slug) return;
+  const volume = await prisma.volumeAnaisAnterior.findUnique({ where: { slug }, select: { id: true } });
+  if (volume) throw new ErroHttp(409, "Esse endereço já é usado por um volume anterior dos Anais.");
+}
+
 async function criarEdicao(dados) {
+  await garantirSlugLivreDosVolumes(dados.slug);
   return prisma.edicao.create({ data: dados });
 }
 
@@ -142,6 +151,8 @@ async function atualizarEdicao(id, dados) {
     qrCodeContribuicao,
     ...camposEdicao
   } = dados;
+
+  await garantirSlugLivreDosVolumes(camposEdicao.slug);
 
   if (corpoContribuicao !== undefined) {
     try {

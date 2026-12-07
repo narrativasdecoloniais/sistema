@@ -30,6 +30,24 @@ export function linhaIdentificadores(anais) {
   return [anais?.issn && `ISSN ${anais.issn}`, anais?.isbn && `ISBN ${anais.isbn}`].filter(Boolean).join(" · ");
 }
 
+// "15,6 MB" — tamanho do PDF de um volume anterior.
+export function formatarTamanhoArquivo(bytes) {
+  if (!bytes) return null;
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} MB`;
+}
+
+// Endereço permanente do PDF completo de uma edição (app/(publico)/anais/
+// [edicao]/pdf/route.js) — nunca o link direto do bucket, que muda.
+export function urlPdfAnais(slug) {
+  return `/anais/${encodeURIComponent(slug)}/pdf`;
+}
+
+// Rich text sem texto (só tags vazias) vira null; tabela sem texto conta.
+export function richTextOuNulo(html) {
+  return html.replace(/<[^>]*>/g, "").trim() || html.includes("<table") ? html : null;
+}
+
 // Busca sem acento e sem caixa — mora em lib/texto.js, reexportada aqui
 // porque a página dos Anais já importava daqui.
 export { normalizarBusca } from "./texto";

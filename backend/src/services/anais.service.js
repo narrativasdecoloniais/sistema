@@ -14,6 +14,7 @@ const {
 const sanitizarApresentacaoAnais = require("../utils/sanitizarApresentacaoAnais");
 const emailService = require("./email.service");
 const imagensAnaisService = require("./imagensAnais.service");
+const { issnDoPeriodico, comIssnDoPeriodico } = require("./periodicoAnais.service");
 
 // Anais da edição (módulo 11): configuração da publicação, artigos
 // (ArtigoAnais, um por submissão no critério de utils/criterioAnais.js),
@@ -181,7 +182,8 @@ async function sincronizarArtigos(edicaoId, anais) {
   if (!novas.length) return 0;
 
   const existentes = await prisma.artigoAnais.findMany({ where: { edicaoId }, select: { slug: true } });
-  const usados = new Set(existentes.map((artigo) => artigo.slug));
+  // "pdf" é a rota do PDF completo (/anais/<edicao>/pdf), não um trabalho.
+  const usados = new Set(["pdf", ...existentes.map((artigo) => artigo.slug)]);
 
   const dados = novas.map((submissao) => {
     const base = gerarSlug(submissao.titulo) || "trabalho";
@@ -205,7 +207,7 @@ async function obterPainel(edicaoId, { geracaoEmAndamento = null } = {}) {
   const edicao = await buscarEdicao(edicaoId);
   await sincronizarArtigos(edicaoId, edicao.anais);
 
-  const [publicados, ocultos, comentarios, comentariosOcultos, grupos] = await Promise.all([
+  const [publicados, ocultos, comentarios, comentariosOcultos, grupos, issnPeriodico] = await Promise.all([
     prisma.artigoAnais.count({ where: whereArtigosVisiveis(edicaoId, edicao.anais) }),
     prisma.artigoAnais.count({
       where: { edicaoId, ocultoEm: { not: null }, submissao: filtroSubmissoesAnais(edicaoId, edicao.anais) },
@@ -217,6 +219,7 @@ async function obterPainel(edicaoId, { geracaoEmAndamento = null } = {}) {
       select: { id: true, nome: true },
       orderBy: { ordem: "asc" },
     }),
+    issnDoPeriodico(),
   ]);
 
   const { anais, ...dadosEdicao } = edicao;
@@ -226,7 +229,12 @@ async function obterPainel(edicaoId, { geracaoEmAndamento = null } = {}) {
     anais: anais || configuracaoPadrao(edicao),
     // Texto que o cabeçalho do PDF de cada trabalho usa quando os campos
     // ficam em branco — mostrado no formulário como referência.
-    cabecalhoArtigoPadrao: cabecalhoArtigoPadrao(dadosEdicao, anais || configuracaoPadrao(edicao)),
+    cabecalhoArtigoPadrao: cabecalhoArtigoPadrao(
+      dadosEdicao,
+      comIssnDoPeriodico(anais || configuracaoPadrao(edicao), issnPeriodico)
+    ),
+    // ISSN do periódico, usado quando o campo da edição fica em branco.
+    issnPeriodico,
     gerando: geracaoEmAndamento,
     contagens: { publicados, ocultos, comentarios, comentariosOcultos },
     grupos,
@@ -399,13 +407,17 @@ function anaisPublicos(anais) {
 }
 
 // Edição com Anais publicados, pelo slug — null se não existir/não publicada.
+// O ISSN em branco na edição vem do periódico (comIssnDoPeriodico).
 async function buscarEdicaoPublicada(edicaoSlug) {
-  const edicao = await prisma.edicao.findUnique({
-    where: { slug: edicaoSlug },
-    select: { ...SELECT_EDICAO, anais: true },
-  });
+  const [edicao, issnPeriodico] = await Promise.all([
+    prisma.edicao.findUnique({
+      where: { slug: edicaoSlug },
+      select: { ...SELECT_EDICAO, anais: true },
+    }),
+    issnDoPeriodico(),
+  ]);
   if (!edicao?.anais?.publicadoEm) return null;
-  return edicao;
+  return { ...edicao, anais: comIssnDoPeriodico(edicao.anais, issnPeriodico) };
 }
 
 async function listarEdicoesComAnais() {
@@ -439,8 +451,12 @@ async function listarEdicoesComAnais() {
     _count: { _all: true },
   });
   const totalPorEdicao = Object.fromEntries(contagens.map((item) => [item.edicaoId, item._count._all]));
+  const issnPeriodico = await issnDoPeriodico();
   return edicoes.map(({ id, anais, ...edicao }) => {
-    const { decisoesPublicadas, exigirCorrecaoConcluida, credenciamentoExigido, ...dadosAnais } = anais;
+    const { decisoesPublicadas, exigirCorrecaoConcluida, credenciamentoExigido, ...dadosAnais } = comIssnDoPeriodico(
+      anais,
+      issnPeriodico
+    );
     return { ...edicao, anais: dadosAnais, totalArtigos: totalPorEdicao[id] || 0 };
   });
 }
@@ -597,7 +613,7 @@ async function buscarPreviaArtigo(usuarioId, submissaoId) {
   if (!submissao) throw new ErroHttp(404, "Submissão não encontrada.");
 
   const { anais: anaisSalvos, ...dadosEdicao } = submissao.edicao;
-  const anais = anaisSalvos || configuracaoPadrao(submissao.edicao);
+  const anais = comIssnDoPeriodico(anaisSalvos || configuracaoPadrao(submissao.edicao), await issnDoPeriodico());
   const artigo = submissao.artigoAnais || { slug: null, paginaInicial: null, paginaFinal: null };
   const citacao = dadosCitacao(submissao.edicao, anais, artigo, submissao);
 

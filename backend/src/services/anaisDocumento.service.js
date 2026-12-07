@@ -3,6 +3,7 @@ const prisma = require("../config/prisma");
 const ErroHttp = require("../utils/erroHttp");
 const storageService = require("./storage.service");
 const anaisService = require("./anais.service");
+const { issnDoPeriodico, comIssnDoPeriodico } = require("./periodicoAnais.service");
 const { htmlParaBlocos, percorrerBlocos } = require("../utils/htmlParaBlocos");
 const { DATA_URI_IMAGEM } = require("../utils/sanitizadorRichText");
 const { LICENCAS_ANAIS } = require("../utils/licencasAnais");
@@ -176,7 +177,8 @@ async function buscarEdicaoDocumento(where) {
   });
   if (!edicao) throw new ErroHttp(404, "Edição não encontrada.");
   if (!edicao.anais) throw new ErroHttp(409, "Salve as configurações dos Anais antes de gerar os arquivos.");
-  return edicao;
+  // ISSN em branco na edição = o do periódico.
+  return { ...edicao, anais: comIssnDoPeriodico(edicao.anais, await issnDoPeriodico()) };
 }
 
 // Anais completos da edição.

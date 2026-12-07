@@ -3,15 +3,30 @@ import { notFound } from "next/navigation";
 import Divisor from "@/components/graficos/Divisor";
 import ConteudoRichText from "@/components/ConteudoRichText";
 import DefinirEdicaoExibida from "@/components/publico/DefinirEdicaoExibida";
+import Link from "next/link";
 import AnaisEdicao from "@/components/publico/anais/AnaisEdicao";
+import VolumeAnteriorAnais from "@/components/publico/anais/VolumeAnteriorAnais";
 import { buscarAnaisDaEdicao } from "@/lib/anaisServidor";
-import { LICENCAS_ANAIS, linhaIdentificadores, URL_SITE } from "@/lib/anais";
+import { LICENCAS_ANAIS, linhaIdentificadores, URL_SITE, urlPdfAnais } from "@/lib/anais";
+import { paraNumeroRomano } from "@/lib/romanos";
 import { buscarEdicaoPorSlug, montarPropsNavegacao } from "@/lib/publico";
 import styles from "../anais.module.scss";
 
 export async function generateMetadata({ params }) {
   const dados = await buscarAnaisDaEdicao(params.edicao);
   if (!dados) return { title: "Anais não encontrados" };
+  if (dados.tipo === "volume") {
+    const { volume } = dados;
+    const descricao = `${volume.titulo}${volume.subtitulo ? `: ${volume.subtitulo}` : ""}. ${paraNumeroRomano(
+      volume.numeroEdicao
+    )} edição${volume.anoEvento ? `, ${volume.anoEvento}` : ""} — Anais completos em PDF.`;
+    return {
+      title: volume.titulo,
+      description: descricao,
+      alternates: { canonical: `/anais/${params.edicao}` },
+      openGraph: { type: "website", title: volume.titulo, description: descricao, url: `/anais/${params.edicao}`, siteName: "Narrativas — GPDES/UnB", locale: "pt_BR" },
+    };
+  }
   const { anais, edicao, artigos } = dados;
   const descricao = `${edicao.nome}: ${artigos.length} ${artigos.length === 1 ? "trabalho publicado" : "trabalhos publicados"}${
     anais.issn ? ` · ISSN ${anais.issn}` : ""
@@ -47,6 +62,7 @@ function dadosEstruturados(dados, slug) {
     editor: anais.organizadores?.length ? anais.organizadores.map((nome) => ({ "@type": "Person", name: nome })) : undefined,
     license: LICENCAS_ANAIS[anais.licenca]?.url || undefined,
     about: { "@type": "Event", name: edicao.nome },
+    isPartOf: { "@type": "Periodical", url: `${URL_SITE}/anais` },
   };
 }
 
@@ -55,11 +71,12 @@ function jsonLd(objeto) {
 }
 
 export default async function PaginaAnaisDaEdicao({ params }) {
-  const [dados, edicaoCompleta] = await Promise.all([
-    buscarAnaisDaEdicao(params.edicao),
-    buscarEdicaoPorSlug(params.edicao),
-  ]);
+  const dados = await buscarAnaisDaEdicao(params.edicao);
   if (!dados) notFound();
+  // Volume anterior ao sistema (só PDF): não é uma Edicao, sem navegação da edição.
+  if (dados.tipo === "volume") return <VolumeAnteriorAnais volume={dados.volume} />;
+
+  const edicaoCompleta = await buscarEdicaoPorSlug(params.edicao);
 
   const { anais, edicao, artigos } = dados;
   const licenca = LICENCAS_ANAIS[anais.licenca];
@@ -69,6 +86,15 @@ export default async function PaginaAnaisDaEdicao({ params }) {
     <article className={styles.pagina}>
       <DefinirEdicaoExibida numero={edicao.numero} navegacao={montarPropsNavegacao(edicaoCompleta)} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(dadosEstruturados(dados, params.edicao)) }} />
+
+      <nav aria-label="Trilha" className={styles.trilha}>
+        <ol>
+          <li>
+            <Link href="/anais">Anais</Link>
+          </li>
+          <li aria-current="page">{paraNumeroRomano(edicao.numero)} edição</li>
+        </ol>
+      </nav>
 
       <header className={styles.cabecalho}>
         <span className={styles.eyebrow}>{edicao.nome}</span>
@@ -110,7 +136,7 @@ export default async function PaginaAnaisDaEdicao({ params }) {
           )}
         </dl>
         {anais.pdfUrl && (
-          <a href={anais.pdfUrl} className={styles.botaoPrimario} download>
+          <a href={urlPdfAnais(params.edicao)} className={styles.botaoPrimario}>
             Baixar os Anais completos (PDF)
           </a>
         )}

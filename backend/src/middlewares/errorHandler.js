@@ -12,6 +12,11 @@ function errorHandler(erro, req, res, next) {
     return res.status(erro.status).json({ mensagem: erro.message });
   }
 
+  // body-parser (express.json/express.raw) acima do limite.
+  if (erro?.type === "entity.too.large") {
+    return res.status(413).json({ mensagem: "O arquivo enviado é grande demais." });
+  }
+
   if (erro?.code === "P2002") {
     return res.status(409).json({ mensagem: "Já existe um cadastro com esses dados." });
   }

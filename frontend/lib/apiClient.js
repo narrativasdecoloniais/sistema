@@ -21,12 +21,23 @@ function renovarSessao() {
   return renovacaoEmAndamento;
 }
 
+// `body` vai como JSON; um File/Blob vai cru, com o próprio tipo (ex. o PDF
+// de um volume dos Anais, grande demais pra um data URI no JSON).
+function corpoDaRequisicao(body) {
+  if (!body) return {};
+  if (typeof Blob !== "undefined" && body instanceof Blob) {
+    return { headers: { "Content-Type": body.type || "application/octet-stream" }, body };
+  }
+  return { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+}
+
 async function requisitar(caminho, { method = "GET", body } = {}, jaTentouRenovar = false) {
+  const corpo = corpoDaRequisicao(body);
   const resposta = await fetch(`${API_URL}${caminho}`, {
     method,
     credentials: "include",
-    headers: body ? { "Content-Type": "application/json" } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
+    headers: corpo.headers,
+    body: corpo.body,
     cache: "no-store",
   });
 
