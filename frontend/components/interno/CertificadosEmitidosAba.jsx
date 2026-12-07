@@ -78,6 +78,12 @@ const COLUNAS = [
   },
 ];
 
+// Quem recebe o certificado de presença em atividade (Edicao.certificadoPresencaCriterio).
+const CRITERIOS_PRESENCA = [
+  { valor: "PRESENCA_NA_ATIVIDADE", rotulo: "Presença registrada na atividade" },
+  { valor: "INSCRITOS_CREDENCIADOS", rotulo: "Inscritos credenciados no evento" },
+];
+
 const TIPOS_MANUAIS = ["PARTICIPACAO_EVENTO", "PRESENCA_ATIVIDADE", "AVALIADOR", "MONITOR"];
 
 function ModalIncluirCertificado({ edicaoId, atividades, onFechar, onIncluido }) {
@@ -174,6 +180,7 @@ export default function CertificadosEmitidosAba({ edicaoId, dados, recarregar })
   // null = fechado; { ids } = selecionados; {} = por tipo.
   const [envioEmail, setEnvioEmail] = useState(null);
   const [retomando, setRetomando] = useState(false);
+  const [salvandoCriterio, setSalvandoCriterio] = useState(false);
 
   const tipos = useMemo(() => dados.tipos.map((t) => t.tipo), [dados.tipos]);
   const { enviando, pendentes, comErro } = dados.envioEmail;
@@ -240,6 +247,19 @@ export default function CertificadosEmitidosAba({ edicaoId, dados, recarregar })
       perigo: false,
       acao: () => certificadosAdmin.gerar(edicaoId, tipo),
     });
+  }
+
+  async function alterarCriterioPresenca(criterio) {
+    setSalvandoCriterio(true);
+    try {
+      const resposta = await certificadosAdmin.salvarCriterioPresenca(edicaoId, criterio);
+      notificar(resposta.mensagem);
+      await recarregar();
+    } catch (erro) {
+      notificar(erro.message, "erro");
+    } finally {
+      setSalvandoCriterio(false);
+    }
   }
 
   function confirmarLiberacao(tipo, liberar) {
@@ -318,6 +338,29 @@ export default function CertificadosEmitidosAba({ edicaoId, dados, recarregar })
                   <dd>{resumo.revogados}</dd>
                 </div>
               </dl>
+              {tipo === "PRESENCA_ATIVIDADE" && (
+                <div className={estilos.criterioCartao}>
+                  <CampoSelecao
+                    id="criterio-presenca"
+                    rotulo="Quem recebe"
+                    value={dados.criterioPresenca || "PRESENCA_NA_ATIVIDADE"}
+                    disabled={salvandoCriterio}
+                    onChange={(evento) => alterarCriterioPresenca(evento.target.value)}
+                  >
+                    {CRITERIOS_PRESENCA.map((opcao) => (
+                      <option key={opcao.valor} value={opcao.valor}>
+                        {opcao.rotulo}
+                      </option>
+                    ))}
+                  </CampoSelecao>
+                  <p className={styles.textoApoio}>
+                    {dados.criterioPresenca === "INSCRITOS_CREDENCIADOS"
+                      ? "Entra quem se inscreveu na atividade — confirmado ou em lista de espera — e se credenciou no evento, mesmo sem a presença registrada nela."
+                      : "Entra só quem teve a presença registrada na atividade (QR, crachá ou equipe)."}{" "}
+                    Mudar o critério não cria nem revoga nada: use &quot;Gerar&quot; depois.
+                  </p>
+                </div>
+              )}
               {resumo.foraDaRegra > 0 && (
                 <p className={styles.textoApoio}>
                   {resumo.foraDaRegra} {resumo.foraDaRegra === 1 ? "emitido não atende" : "emitidos não atendem"} mais à

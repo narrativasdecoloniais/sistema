@@ -3,6 +3,7 @@ const {
   tipoCertificadoSchema,
   modeloCertificadoSchema,
   liberacaoSchema,
+  criterioPresencaSchema,
   inclusaoManualSchema,
   revogacaoSchema,
   revogacaoEmLoteSchema,
@@ -61,6 +62,12 @@ const definirLiberacao = asyncHandler(async (req, res) => {
       ? "Certificados liberados para download na área do participante."
       : "Certificados ocultados da área do participante.",
   });
+});
+
+const salvarCriterioPresenca = asyncHandler(async (req, res) => {
+  const { criterio } = criterioPresencaSchema.parse(req.body);
+  const salvo = await certificadosService.salvarCriterioPresenca(req.params.edicaoId, criterio);
+  return res.json({ criterio: salvo, mensagem: "Critério do certificado de presença salvo." });
 });
 
 const gerar = asyncHandler(async (req, res) => {
@@ -148,6 +155,7 @@ module.exports = {
   salvarModelo,
   previa,
   definirLiberacao,
+  salvarCriterioPresenca,
   gerar,
   incluirManual,
   revogar,

@@ -104,6 +104,12 @@ function modeloCertificadoSchema(tipo) {
 
 const liberacaoSchema = z.object({ liberado: z.boolean() });
 
+const criterioPresencaSchema = z.object({
+  criterio: z.enum(["PRESENCA_NA_ATIVIDADE", "INSCRITOS_CREDENCIADOS"], {
+    errorMap: () => ({ message: "Escolha quem recebe o certificado de presença" }),
+  }),
+});
+
 const inclusaoManualSchema = z.object({
   tipo: tipoCertificadoSchema.refine((tipo) => !TIPOS_SEM_INCLUSAO_MANUAL.includes(tipo), {
     message:
@@ -159,6 +165,7 @@ const envioEmailSchema = z
 
 module.exports = {
   TIPOS_CERTIFICADO,
+  criterioPresencaSchema,
   membroEquipeSchema,
   convidadoSchema,
   envioEmailSchema,

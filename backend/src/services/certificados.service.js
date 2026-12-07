@@ -431,6 +431,7 @@ async function listar(edicaoId) {
 
   return {
     edicao: { id: edicao.id, nome: edicao.nome },
+    criterioPresenca: edicao.certificadoPresencaCriterio,
     tipos: TIPOS_TELA_CERTIFICADOS.map((tipo) => ({ tipo, rotulo: ROTULOS_TIPO[tipo] })),
     atividades,
     modelos: Object.fromEntries(TIPOS_TELA_CERTIFICADOS.map((tipo) => [tipo, projetarModelo(modelos[tipo])])),
@@ -1088,6 +1089,20 @@ async function salvarCriterioCartaAceite(edicaoId, { decisoes, exigirCorrecaoCon
   return criterioCartaDe(edicao);
 }
 
+// Quem recebe o certificado de presença em atividade
+// (certificadosElegiveis.js#presencaAtividade). Só muda a regra: nada é
+// criado nem revogado aqui — o "Gerar" cria os novos e, ao restringir, os já
+// emitidos que deixaram de atender aparecem como "Não atende mais".
+async function salvarCriterioPresenca(edicaoId, criterio) {
+  await buscarEdicao(edicaoId);
+  const edicao = await prisma.edicao.update({
+    where: { id: edicaoId },
+    data: { certificadoPresencaCriterio: criterio },
+    select: { certificadoPresencaCriterio: true },
+  });
+  return edicao.certificadoPresencaCriterio;
+}
+
 // ---------------------------------------------------------------------------
 // Declaração de monitoria — aba Declaração da tela de Monitoria
 // ---------------------------------------------------------------------------
@@ -1404,6 +1419,7 @@ async function enviarEmailsPendentes(edicaoId) {
 }
 
 module.exports = {
+  salvarCriterioPresenca,
   TIPOS,
   ROTULOS_TIPO,
   listar,

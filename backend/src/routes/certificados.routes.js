@@ -11,6 +11,7 @@ router.put("/modelos/:tipo", certificadosController.salvarModelo);
 router.post("/modelos/:tipo/previa", certificadosController.previa);
 router.post("/modelos/:tipo/gerar", certificadosController.gerar);
 router.patch("/modelos/:tipo/liberacao", certificadosController.definirLiberacao);
+router.put("/criterio-presenca", certificadosController.salvarCriterioPresenca);
 router.post("/manual", certificadosController.incluirManual);
 router.post("/equipe", certificadosController.salvarMembroEquipe);
 router.put("/equipe/:id", certificadosController.salvarMembroEquipe);

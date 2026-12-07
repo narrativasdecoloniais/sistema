@@ -257,6 +257,21 @@
   }
 }
 
+// Critério do certificado de presença, dentro do cartão do tipo. O select
+// quebra o rótulo longo em vez de esticar o cartão no celular.
+.criterioCartao {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+
+  select {
+    width: 100%;
+    max-width: 100%;
+    text-overflow: ellipsis;
+  }
+}
+
 .acoesCartao {
   display: flex;
   flex-wrap: wrap;

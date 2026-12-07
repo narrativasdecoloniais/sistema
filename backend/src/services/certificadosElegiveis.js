@@ -25,6 +25,7 @@ const CAMPOS_EDICAO = {
   cargaHorariaTotal: true,
   resultadoDivulgadoEm: true,
   resultadoMonitoriaDivulgadoEm: true,
+  certificadoPresencaCriterio: true,
   ...SELECT_CRITERIO_CARTA,
 };
 
@@ -104,9 +105,25 @@ function itemParticipacao(edicao, usuario) {
   };
 }
 
+// Critério da edição (Edicao.certificadoPresencaCriterio): só quem teve a
+// presença registrada na atividade, ou todo inscrito nela — confirmado ou em
+// lista de espera — que se credenciou no evento (quem tem presença registrada
+// entra nos dois, porque a presença também credencia).
+const CRITERIOS_PRESENCA = ["PRESENCA_NA_ATIVIDADE", "INSCRITOS_CREDENCIADOS"];
+
+function filtroPresencaAtividade(edicao) {
+  if (edicao.certificadoPresencaCriterio !== "INSCRITOS_CREDENCIADOS") return { presencaEm: { not: null } };
+  return {
+    OR: [
+      { presencaEm: { not: null } },
+      { usuario: { inscricoesEdicao: { some: { edicaoId: edicao.id, credenciadoEm: { not: null } } } } },
+    ],
+  };
+}
+
 async function presencaAtividade(db, edicao) {
   const inscricoes = await db.inscricaoAtividade.findMany({
-    where: { atividade: { edicaoId: edicao.id }, presencaEm: { not: null } },
+    where: { atividade: { edicaoId: edicao.id }, ...filtroPresencaAtividade(edicao) },
     select: { usuario: { select: CAMPOS_USUARIO }, atividade: INCLUDE_ATIVIDADE },
   });
   return inscricoes
@@ -415,6 +432,7 @@ async function montarItemManual(db, edicao, tipo, usuario, atividade) {
 
 module.exports = {
   CAMPOS_EDICAO,
+  CRITERIOS_PRESENCA,
   CAMPOS_USUARIO,
   INCLUDE_ATIVIDADE,
   listarElegiveis,

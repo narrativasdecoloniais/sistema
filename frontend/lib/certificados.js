@@ -144,6 +144,9 @@ export const certificadosAdmin = {
   gerar: (edicaoId, tipo) => apiClient.post(`${base(edicaoId)}/modelos/${tipo}/gerar`),
   definirLiberacao: (edicaoId, tipo, liberado) =>
     apiClient.patch(`${base(edicaoId)}/modelos/${tipo}/liberacao`, { liberado }),
+  // criterio: PRESENCA_NA_ATIVIDADE | INSCRITOS_CREDENCIADOS
+  salvarCriterioPresenca: (edicaoId, criterio) =>
+    apiClient.put(`${base(edicaoId)}/criterio-presenca`, { criterio }),
   incluirManual: (edicaoId, dados) => apiClient.post(`${base(edicaoId)}/manual`, dados),
   revogar: (edicaoId, id, motivo) => apiClient.post(`${base(edicaoId)}/${id}/revogar`, { motivo }),
   restaurar: (edicaoId, id) => apiClient.post(`${base(edicaoId)}/${id}/restaurar`),

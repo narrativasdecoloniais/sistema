@@ -150,6 +150,15 @@ enum TipoCertificado {
   DECLARACAO_MONITORIA
 }
 
+// PRESENCA_NA_ATIVIDADE: só quem teve a presença registrada na atividade
+// (InscricaoAtividade.presencaEm). INSCRITOS_CREDENCIADOS: todo inscrito na
+// atividade — confirmado ou em lista de espera — que se credenciou no evento
+// (InscricaoEdicao.credenciadoEm), com ou sem presença registrada nela.
+enum CriterioCertificadoPresenca {
+  PRESENCA_NA_ATIVIDADE
+  INSCRITOS_CREDENCIADOS
+}
+
 enum OrigemCertificado {
   REGRA
   MANUAL
@@ -315,6 +324,10 @@ model Edicao {
   // ressalvas/formatação só entram com a correção concluída.
   cartaAceiteDecisoes               DecisaoAvaliacao[]   @default([APROVADO, APROVADO_COM_RESSALVAS, APROVADO_FORMATACAO])
   cartaAceiteExigirCorrecao         Boolean              @default(true)
+  // Quem recebe o certificado de presença em atividade
+  // (certificadosElegiveis.js#presencaAtividade), escolhido no cartão do tipo
+  // na aba Emitidos de Certificados.
+  certificadoPresencaCriterio       CriterioCertificadoPresenca @default(PRESENCA_NA_ATIVIDADE)
   // Distribuição dos trabalhos nas atividades (apresentacaoSubmissoes.service.js)
   // em duas etapas, nulo = oculta (cada uma pode voltar a ser ocultada):
   // apresentacaoPublicadaEm libera para os autores (Minhas submissões, Início,
