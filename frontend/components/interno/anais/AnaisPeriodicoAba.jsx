@@ -145,12 +145,17 @@ export default function AnaisPeriodicoAba() {
   if (carregando) return <p className={estilosTabela.textoApoio}>Carregando…</p>;
   if (erroCarga) return <p className={estilos.erro}>{erroCarga}</p>;
 
+  // O domínio em que o admin está aberto é o do site — não depende de
+  // NEXT_PUBLIC_SITE_URL estar configurada (sem ela, URL_SITE é localhost).
+  // Só roda no navegador: o primeiro render é o "Carregando…".
+  const origem = typeof window !== "undefined" ? window.location.origin : URL_SITE;
+
   return (
     <div className={estilosAba.aba}>
       <p className={estilos.aviso}>
         Esta aba vale para <strong>todas as edições</strong>. Ela monta a página{" "}
-        <a href={`${URL_SITE}/anais`} target="_blank" rel="noopener noreferrer">
-          {URL_SITE.replace(/^https?:\/\//, "")}/anais
+        <a href={`${origem}/anais`} target="_blank" rel="noopener noreferrer">
+          {origem.replace(/^https?:\/\//, "")}/anais
         </a>
         , que reúne todas as edições dos Anais. É esse endereço que vai no pedido de ISSN: ele é único, não tem
         número de edição e cada edição tem a própria página com o PDF.
@@ -314,7 +319,7 @@ export default function AnaisPeriodicoAba() {
                   </Botao>
                   {volume.pdfUrl && (
                     <a
-                      href={`${URL_SITE}/anais/${volume.slug}`}
+                      href={`${origem}/anais/${volume.slug}`}
                       target="_blank"
                       rel="noopener noreferrer"
                       className={estilos.linkPublico}
