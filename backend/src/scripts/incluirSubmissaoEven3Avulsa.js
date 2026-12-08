@@ -19,6 +19,8 @@
 //   --decisao=<DECISAO>       APROVADO | APROVADO_COM_RESSALVAS | APROVADO_FORMATACAO (default)
 //   --atividade=<id>          atividade da apresentação (default: a da área com menos trabalhos)
 //   --sem-atividade           não vincula a nenhuma atividade
+//   --conta=<email>           conta do autor principal, quando a pessoa usa no
+//                             sistema um e-mail diferente do da planilha
 //   --aplicar                 grava no banco
 
 require("../config/env");
@@ -46,12 +48,14 @@ function lerArgs() {
     decisao: "APROVADO_FORMATACAO",
     atividadeId: null,
     semAtividade: false,
+    conta: null,
     aplicar: false,
   };
 
   for (const arg of process.argv.slice(2)) {
     if (arg === "--aplicar") args.aplicar = true;
     else if (arg === "--sem-atividade") args.semAtividade = true;
+    else if (arg.startsWith("--conta=")) args.conta = arg.slice("--conta=".length);
     else if (arg.startsWith("--numero=")) args.numero = arg.slice("--numero=".length);
     else if (arg.startsWith("--arquivo=")) args.arquivo = arg.slice("--arquivo=".length);
     else if (arg.startsWith("--edicao=")) args.edicaoId = arg.slice("--edicao=".length);
@@ -259,9 +263,9 @@ async function main() {
 
   const autoresPlanilha = parsearAutores(linha["Autores"], linha["Emails"]);
   if (!autoresPlanilha) throw new Error("Autores/E-mails da planilha com contagens diferentes ou vazios.");
-  const contaPrincipal = await contaPorEmail(autoresPlanilha[0].email);
+  const contaPrincipal = await contaPorEmail(args.conta || autoresPlanilha[0].email);
   if (!contaPrincipal) {
-    throw new Error(`O autor principal (${autoresPlanilha[0].email}) não tem conta ativa — crie/convide antes de incluir.`);
+    throw new Error(`O autor principal (${args.conta || autoresPlanilha[0].email}) não tem conta ativa — crie/convide antes de incluir.`);
   }
 
   const duplicada = await prisma.submissao.findFirst({
