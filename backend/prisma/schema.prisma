@@ -328,6 +328,10 @@ model Edicao {
   // (certificadosElegiveis.js#presencaAtividade), escolhido no cartão do tipo
   // na aba Emitidos de Certificados.
   certificadoPresencaCriterio       CriterioCertificadoPresenca @default(PRESENCA_NA_ATIVIDADE)
+  // Mínimo de decisões registradas para o certificado de avaliação
+  // (certificadosElegiveis.js#avaliador); 0 = todo avaliador cadastrado na
+  // edição, para quando a avaliação foi feita fora do sistema.
+  certificadoAvaliadorMinimo        Int                         @default(1)
   // Distribuição dos trabalhos nas atividades (apresentacaoSubmissoes.service.js)
   // em duas etapas, nulo = oculta (cada uma pode voltar a ser ocultada):
   // apresentacaoPublicadaEm libera para os autores (Minhas submissões, Início,

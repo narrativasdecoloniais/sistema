@@ -4,6 +4,7 @@ const {
   modeloCertificadoSchema,
   liberacaoSchema,
   criterioPresencaSchema,
+  minimoAvaliacoesSchema,
   inclusaoManualSchema,
   revogacaoSchema,
   revogacaoEmLoteSchema,
@@ -72,6 +73,15 @@ const salvarCriterioPresenca = asyncHandler(async (req, res) => {
   const { criterio } = criterioPresencaSchema.parse(req.body);
   const salvo = await certificadosService.salvarCriterioPresenca(req.params.edicaoId, criterio);
   return res.json({ criterio: salvo, mensagem: "Critério salvo. Use \"Gerar\" em Presença em atividade e em Participação no evento para aplicar." });
+});
+
+const salvarMinimoAvaliacoes = asyncHandler(async (req, res) => {
+  const { minimo } = minimoAvaliacoesSchema.parse(req.body);
+  const salvo = await certificadosService.salvarMinimoAvaliacoes(req.params.edicaoId, minimo);
+  return res.json({
+    minimo: salvo,
+    mensagem: 'Mínimo de avaliações salvo. Use "Gerar" em Avaliação de trabalhos para aplicar.',
+  });
 });
 
 const gerar = asyncHandler(async (req, res) => {
@@ -160,6 +170,7 @@ module.exports = {
   previa,
   definirLiberacao,
   salvarCriterioPresenca,
+  salvarMinimoAvaliacoes,
   gerar,
   incluirManual,
   revogar,

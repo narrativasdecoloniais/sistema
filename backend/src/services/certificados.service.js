@@ -566,6 +566,7 @@ async function listar(edicaoId) {
   return {
     edicao: { id: edicao.id, nome: edicao.nome },
     criterioPresenca: edicao.certificadoPresencaCriterio,
+    minimoAvaliacoes: edicao.certificadoAvaliadorMinimo,
     tipos: TIPOS_TELA_CERTIFICADOS.map((tipo) => ({ tipo, rotulo: ROTULOS_TIPO[tipo] })),
     atividades,
     modelos: Object.fromEntries(TIPOS_TELA_CERTIFICADOS.map((tipo) => [tipo, projetarModelo(modelos[tipo])])),
@@ -1337,6 +1338,20 @@ async function salvarCriterioPresenca(edicaoId, criterio) {
   return edicao.certificadoPresencaCriterio;
 }
 
+// Mínimo de avaliações para o certificado de avaliador
+// (certificadosElegiveis.js#avaliador). Como o critério de presença, só muda a
+// regra: o "Gerar" cria os novos e, ao subir o mínimo, os já emitidos que
+// deixaram de atender aparecem como "Não atende mais".
+async function salvarMinimoAvaliacoes(edicaoId, minimo) {
+  await buscarEdicao(edicaoId);
+  const edicao = await prisma.edicao.update({
+    where: { id: edicaoId },
+    data: { certificadoAvaliadorMinimo: minimo },
+    select: { certificadoAvaliadorMinimo: true },
+  });
+  return edicao.certificadoAvaliadorMinimo;
+}
+
 // ---------------------------------------------------------------------------
 // Declaração de monitoria — aba Declaração da tela de Monitoria
 // ---------------------------------------------------------------------------
@@ -1654,6 +1669,7 @@ async function enviarEmailsPendentes(edicaoId) {
 
 module.exports = {
   salvarCriterioPresenca,
+  salvarMinimoAvaliacoes,
   TIPOS,
   ROTULOS_TIPO,
   listar,

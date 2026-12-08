@@ -26,6 +26,7 @@ const CAMPOS_EDICAO = {
   resultadoDivulgadoEm: true,
   resultadoMonitoriaDivulgadoEm: true,
   certificadoPresencaCriterio: true,
+  certificadoAvaliadorMinimo: true,
   ...SELECT_CRITERIO_CARTA,
 };
 
@@ -219,8 +220,11 @@ async function apresentacaoTrabalho(db, edicao) {
   return itens;
 }
 
-// Só quem registrou ao menos uma decisão.
+// Quem tem ao menos Edicao.certificadoAvaliadorMinimo decisões registradas
+// (0 = todo avaliador cadastrado na edição). A inclusão manual (usuarioId)
+// ignora o mínimo.
 async function avaliador(db, edicao, { usuarioId } = {}) {
+  const minimo = edicao.certificadoAvaliadorMinimo ?? 1;
   const avaliadores = await db.avaliadorEdicao.findMany({
     where: { edicaoId: edicao.id, ...(usuarioId ? { usuarioId } : {}) },
     select: {
@@ -230,7 +234,7 @@ async function avaliador(db, edicao, { usuarioId } = {}) {
     },
   });
   return avaliadores
-    .filter((a) => contaValida(a.usuario) && (usuarioId || a._count.atribuicoes > 0))
+    .filter((a) => contaValida(a.usuario) && (usuarioId || a._count.atribuicoes >= minimo))
     .map((a) => itemAvaliador(edicao, a.usuario, a));
 }
 

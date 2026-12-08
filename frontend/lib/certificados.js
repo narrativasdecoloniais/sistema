@@ -154,6 +154,9 @@ export const certificadosAdmin = {
   // criterio: PRESENCA_NA_ATIVIDADE | INSCRITOS_CREDENCIADOS
   salvarCriterioPresenca: (edicaoId, criterio) =>
     apiClient.put(`${base(edicaoId)}/criterio-presenca`, { criterio }),
+  // 0 = todo avaliador cadastrado na edição
+  salvarMinimoAvaliacoes: (edicaoId, minimo) =>
+    apiClient.put(`${base(edicaoId)}/minimo-avaliacoes`, { minimo }),
   incluirManual: (edicaoId, dados) => apiClient.post(`${base(edicaoId)}/manual`, dados),
   revogar: (edicaoId, id, motivo) => apiClient.post(`${base(edicaoId)}/${id}/revogar`, { motivo }),
   restaurar: (edicaoId, id) => apiClient.post(`${base(edicaoId)}/${id}/restaurar`),

@@ -118,6 +118,14 @@ const criterioPresencaSchema = z.object({
   }),
 });
 
+const minimoAvaliacoesSchema = z.object({
+  minimo: z
+    .number({ invalid_type_error: "Informe um número" })
+    .int("Informe um número inteiro")
+    .min(0, "O mínimo não pode ser negativo")
+    .max(1000, "O mínimo pode ser no máximo 1000"),
+});
+
 const inclusaoManualSchema = z.object({
   tipo: tipoCertificadoSchema.refine((tipo) => !TIPOS_SEM_INCLUSAO_MANUAL.includes(tipo), {
     message:
@@ -182,6 +190,7 @@ module.exports = {
   simulacaoPreviaSchema,
   quantidadeVersoPreviaSchema,
   criterioPresencaSchema,
+  minimoAvaliacoesSchema,
   membroEquipeSchema,
   convidadoSchema,
   envioEmailSchema,

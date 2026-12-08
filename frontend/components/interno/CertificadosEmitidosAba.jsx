@@ -5,6 +5,7 @@ import { Download, RefreshCw, RotateCcw, Ban, Eye, EyeOff, UserPlus, Mail } from
 import Botao from "@/components/forms/Botao";
 import BuscaUsuario from "./BuscaUsuario";
 import EnviarCertificadosEmailModal from "./EnviarCertificadosEmailModal";
+import Campo from "@/components/forms/Campo";
 import CampoSelecao from "./CampoSelecao";
 import Modal from "./Modal";
 import ModalConfirmacao from "./ModalConfirmacao";
@@ -181,6 +182,15 @@ export default function CertificadosEmitidosAba({ edicaoId, dados, recarregar })
   const [envioEmail, setEnvioEmail] = useState(null);
   const [retomando, setRetomando] = useState(false);
   const [salvandoCriterio, setSalvandoCriterio] = useState(false);
+  // Mínimo de avaliações do certificado de avaliador, salvo ao sair do campo.
+  const minimoSalvo = dados.minimoAvaliacoes ?? 1;
+  const [minimoAvaliacoes, setMinimoAvaliacoes] = useState(String(minimoSalvo));
+  const [erroMinimo, setErroMinimo] = useState(null);
+  const [salvandoMinimo, setSalvandoMinimo] = useState(false);
+
+  useEffect(() => {
+    setMinimoAvaliacoes(String(minimoSalvo));
+  }, [minimoSalvo]);
 
   const tipos = useMemo(() => dados.tipos.map((t) => t.tipo), [dados.tipos]);
   // Um critério só (Edicao.certificadoPresencaCriterio): escolhe quem recebe
@@ -286,6 +296,38 @@ export default function CertificadosEmitidosAba({ edicaoId, dados, recarregar })
     }
   }
 
+  async function salvarMinimoAvaliacoes() {
+    const texto = minimoAvaliacoes.trim();
+    const minimo = Number(texto);
+    if (texto === "" || !Number.isInteger(minimo) || minimo < 0 || minimo > 1000) {
+      setErroMinimo("Informe um número inteiro de 0 a 1000");
+      return;
+    }
+    setErroMinimo(null);
+    if (minimo === minimoSalvo) return;
+    setSalvandoMinimo(true);
+    try {
+      const resposta = await certificadosAdmin.salvarMinimoAvaliacoes(edicaoId, minimo);
+      notificar(resposta.mensagem);
+      await recarregar();
+    } catch (erro) {
+      notificar(erro.message, "erro");
+      setMinimoAvaliacoes(String(minimoSalvo));
+    } finally {
+      setSalvandoMinimo(false);
+    }
+  }
+
+  function textoMinimoAvaliacoes() {
+    if (minimoSalvo > 0) {
+      return `Só avaliadores com ao menos ${minimoSalvo} ${minimoSalvo === 1 ? "decisão registrada" : "decisões registradas"} no sistema. Use 0 para emitir a todos os cadastrados na edição. Use "Gerar" depois de mudar.`;
+    }
+    const usaQuantidade = /\{\{\s*trabalhosAvaliados\s*\}\}/.test(dados.modelos.AVALIADOR?.texto || "");
+    return `Todos os avaliadores cadastrados na edição, mesmo sem avaliação no sistema. Use "Gerar" depois de mudar.${
+      usaQuantidade ? " Atenção: o texto do modelo usa {{trabalhosAvaliados}}, que sairá 0 para quem avaliou fora do sistema — ajuste o texto na aba Modelos." : ""
+    }`;
+  }
+
   function confirmarLiberacao(tipo, liberar) {
     const rotulo = ROTULOS_TIPO_CERTIFICADO[tipo];
     setConfirmacao({
@@ -378,6 +420,31 @@ export default function CertificadosEmitidosAba({ edicaoId, dados, recarregar })
                     ))}
                   </CampoSelecao>
                   <p className={styles.textoApoio}>{textoCriterio(tipo)}</p>
+                </div>
+              )}
+              {tipo === "AVALIADOR" && (
+                <div className={estilos.criterioCartao}>
+                  <Campo
+                    id="minimo-avaliacoes"
+                    rotulo="Mínimo de avaliações"
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={1000}
+                    step={1}
+                    value={minimoAvaliacoes}
+                    disabled={salvandoMinimo}
+                    erro={erroMinimo}
+                    onChange={(evento) => setMinimoAvaliacoes(evento.target.value)}
+                    onBlur={salvarMinimoAvaliacoes}
+                    onKeyDown={(evento) => {
+                      if (evento.key === "Enter") {
+                        evento.preventDefault();
+                        salvarMinimoAvaliacoes();
+                      }
+                    }}
+                  />
+                  <p className={styles.textoApoio}>{textoMinimoAvaliacoes()}</p>
                 </div>
               )}
               {resumo.foraDaRegra > 0 && (
