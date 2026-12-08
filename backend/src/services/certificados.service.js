@@ -353,6 +353,7 @@ function valoresExemplo(edicao, tipo, modelo) {
 // leva o tipo e a data).
 const MARCADORES_GRUPO = {
   atividade: ["atividade", "tipoAtividade", "dataAtividade"],
+  atividadeComInscricao: ["atividade", "tipoAtividade", "dataAtividade"],
   atividadeApresentacao: ["atividade"],
   modalidade: ["modalidade"],
   area: ["area"],
@@ -360,7 +361,9 @@ const MARCADORES_GRUPO = {
   funcaoEquipe: ["funcao"],
 };
 const GRUPOS_SIMULACAO = {
-  PRESENCA_ATIVIDADE: ["atividade"],
+  // Presença só sai de atividade com inscrição (sem ela não há lista de
+  // inscritos nem presença); a atuação vale para qualquer atividade.
+  PRESENCA_ATIVIDADE: ["atividadeComInscricao"],
   APRESENTACAO_TRABALHO: ["modalidade", "area", "atividadeApresentacao"],
   ATUACAO_ATIVIDADE: ["funcaoAtuacao", "atividade"],
   EQUIPE_EVENTO: ["funcaoEquipe"],
@@ -379,7 +382,7 @@ async function simulacoesDaEdicao(edicaoId, tipos) {
   const [atividades, modalidades, pessoas, equipe] = await Promise.all([
     prisma.atividade.findMany({
       where: { edicaoId },
-      select: { ...INCLUDE_ATIVIDADE.select, _count: { select: { trabalhosApresentados: true } } },
+      select: { ...INCLUDE_ATIVIDADE.select, exigeInscricao: true, _count: { select: { trabalhosApresentados: true } } },
       orderBy: [{ inicioAtividade: "asc" }, { nome: "asc" }],
     }),
     prisma.modalidadeSubmissao.findMany({
@@ -404,6 +407,10 @@ async function simulacoesDaEdicao(edicaoId, tipos) {
     atividade: () => ({
       rotulo: "Atividade",
       opcoes: atividades.map(opcaoAtividade),
+    }),
+    atividadeComInscricao: () => ({
+      rotulo: "Atividade com inscrição",
+      opcoes: atividades.filter((a) => a.exigeInscricao).map(opcaoAtividade),
     }),
     atividadeApresentacao: () => ({
       rotulo: "Atividade de apresentação",
