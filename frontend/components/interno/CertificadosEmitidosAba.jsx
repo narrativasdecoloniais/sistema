@@ -183,6 +183,30 @@ export default function CertificadosEmitidosAba({ edicaoId, dados, recarregar })
   const [salvandoCriterio, setSalvandoCriterio] = useState(false);
 
   const tipos = useMemo(() => dados.tipos.map((t) => t.tipo), [dados.tipos]);
+  // Um critério só (Edicao.certificadoPresencaCriterio): escolhe quem recebe
+  // o certificado de presença e as atividades do verso da participação, então
+  // aparece nos dois cartões quando o verso está ligado.
+  const criterioPresenca = dados.criterioPresenca || "PRESENCA_NA_ATIVIDADE";
+  const versoLigado = Boolean(dados.modelos.PARTICIPACAO_EVENTO?.versoAtividades);
+  const presencaLiberada = Boolean(dados.modelos.PRESENCA_ATIVIDADE?.liberadoEm);
+
+  function mostraCriterio(tipo) {
+    return tipo === "PRESENCA_ATIVIDADE" || (tipo === "PARTICIPACAO_EVENTO" && versoLigado);
+  }
+
+  function textoCriterio(tipo) {
+    const quem =
+      criterioPresenca === "INSCRITOS_CREDENCIADOS"
+        ? "Inscritos (inclusive lista de espera) credenciados no evento."
+        : "Só quem teve presença registrada na atividade.";
+    if (tipo === "PARTICIPACAO_EVENTO") {
+      return `${quem} Mesmo critério do certificado de presença em atividade — use "Gerar" nos dois depois de mudar.`;
+    }
+    if (!versoLigado) return `${quem} Use "Gerar" depois de mudar.`;
+    return presencaLiberada
+      ? `${quem} Estas atividades também saem no verso do certificado de participação; os certificados de presença já liberados continuam valendo. Use "Gerar" nos dois depois de mudar.`
+      : `${quem} Estas atividades já saem no verso do certificado de participação — para entregar um certificado só, não libere este tipo. Use "Gerar" nos dois depois de mudar.`;
+  }
   const { enviando, pendentes, comErro } = dados.envioEmail;
 
   // Acompanha o envio em segundo plano.
@@ -338,12 +362,12 @@ export default function CertificadosEmitidosAba({ edicaoId, dados, recarregar })
                   <dd>{resumo.revogados}</dd>
                 </div>
               </dl>
-              {tipo === "PRESENCA_ATIVIDADE" && (
+              {mostraCriterio(tipo) && (
                 <div className={estilos.criterioCartao}>
                   <CampoSelecao
-                    id="criterio-presenca"
-                    rotulo="Quem recebe"
-                    value={dados.criterioPresenca || "PRESENCA_NA_ATIVIDADE"}
+                    id={`criterio-presenca-${tipo}`}
+                    rotulo={tipo === "PARTICIPACAO_EVENTO" ? "Atividades do verso" : "Quem recebe"}
+                    value={criterioPresenca}
                     disabled={salvandoCriterio}
                     onChange={(evento) => alterarCriterioPresenca(evento.target.value)}
                   >
@@ -353,11 +377,7 @@ export default function CertificadosEmitidosAba({ edicaoId, dados, recarregar })
                       </option>
                     ))}
                   </CampoSelecao>
-                  <p className={styles.textoApoio}>
-                    {dados.criterioPresenca === "INSCRITOS_CREDENCIADOS"
-                      ? "Inscritos (inclusive lista de espera) credenciados no evento. Use \"Gerar\" depois de mudar."
-                      : "Só quem teve presença registrada na atividade. Use \"Gerar\" depois de mudar."}
-                  </p>
+                  <p className={styles.textoApoio}>{textoCriterio(tipo)}</p>
                 </div>
               )}
               {resumo.foraDaRegra > 0 && (

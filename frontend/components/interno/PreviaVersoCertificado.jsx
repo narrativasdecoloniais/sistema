@@ -40,6 +40,7 @@ export default function PreviaVersoCertificado({
   opcoesQuantidade = [],
   aoMudarQuantidade,
   idQuantidade = "quantidade-verso",
+  tituloPadrao = "Atividades realizadas",
 }) {
   const cqwDeMm = (mm) => `${(mm / pagina.largura) * 100}cqw`;
   const cqwDePt = (pt) => `${(pt / (pagina.largura * PT_POR_MM)) * 100}cqw`;
@@ -98,7 +99,7 @@ export default function PreviaVersoCertificado({
           >
             <div className={styles.cabecalho}>
               <p className={styles.titulo} style={{ fontSize: cqwDePt(20) }}>
-                {modelo.tituloVerso?.trim() || "Atividades realizadas"}
+                {modelo.tituloVerso?.trim() || tituloPadrao}
               </p>
               <p className={styles.subtitulo} style={{ fontSize: cqwDePt(9.5), marginTop: cqwDeMm(2) }}>
                 {[valores.nome, valores.edicao].filter(Boolean).join(" — ")}

@@ -134,7 +134,16 @@ const LAYOUT_PADRAO_TIPO = {
 
 // Verso com as atividades: só no certificado de participação no evento.
 const TIPO_COM_VERSO = "PARTICIPACAO_EVENTO";
-const TITULO_VERSO_PADRAO = "Atividades realizadas";
+// Título padrão do verso conforme "Quem recebe": com inscritos credenciados
+// entra também quem ficou na lista de espera, então "realizadas" afirmaria
+// uma presença que não foi conferida. Espelho em lib/certificados.js.
+const TITULOS_VERSO_PADRAO = {
+  PRESENCA_NA_ATIVIDADE: "Atividades realizadas",
+  INSCRITOS_CREDENCIADOS: "Atividades inscritas",
+};
+function tituloVersoPadrao(criterio) {
+  return TITULOS_VERSO_PADRAO[criterio] || TITULOS_VERSO_PADRAO.PRESENCA_NA_ATIVIDADE;
+}
 const CAMPOS_VERSO = ["versoAtividades", "tituloVerso", "margemVersoHorizontal", "margemVersoVertical", "corDestaqueVerso"];
 const MAX_ATIVIDADES_EXEMPLO = 12;
 
@@ -723,11 +732,12 @@ async function atividadesExemplo(edicaoId) {
 }
 
 // O que desenhar no verso; null = sem verso (desligado, outro tipo ou
-// ninguém com atividade).
-async function versoDoCertificado(tipo, modelo, valores, atividades) {
+// ninguém com atividade). criterio = "Quem recebe" com que a lista foi
+// montada, para o título padrão.
+async function versoDoCertificado(tipo, modelo, valores, atividades, criterio) {
   if (tipo !== TIPO_COM_VERSO || !modelo.versoAtividades || !atividades?.length) return null;
   return {
-    titulo: modelo.tituloVerso?.trim() || TITULO_VERSO_PADRAO,
+    titulo: modelo.tituloVerso?.trim() || tituloVersoPadrao(criterio),
     subtitulo: [valores.nome, valores.edicao].filter(Boolean).join(" — "),
     atividades,
     imagemFundo: await carregarFundo(modelo.imagemFundoVerso),
@@ -772,7 +782,7 @@ async function previa(edicaoId, tipo, corpo, simulacao = null, quantidadeAtivida
     const exemplos = await atividadesExemplo(edicaoId);
     const quantidade = quantidadeAtividadesVerso || Math.min(4, exemplos.length);
     const lista = Array.from({ length: quantidade }, (_, i) => exemplos[i % exemplos.length]);
-    verso = await versoDoCertificado(tipo, modelo, valores, lista);
+    verso = await versoDoCertificado(tipo, modelo, valores, lista, edicao.certificadoPresencaCriterio);
     if (verso && modelo.bufferFundoVerso) verso.imagemFundo = modelo.bufferFundoVerso;
   }
   return gerarPdfCertificado({
@@ -1005,7 +1015,14 @@ async function montarPdf(certificado, modelo) {
           ? `Declaração de monitoria — ${valores.nome || ""}`
           : `Certificado — ${ROTULOS_TIPO[certificado.tipo]} — ${valores.nome || ""}`,
     pagina: paginaCertificado(certificado.tipo),
-    verso: await versoDoCertificado(certificado.tipo, modelo, valores, certificado.dados?.atividades),
+    // O critério vem do snapshot: o título acompanha a lista gravada no "Gerar".
+    verso: await versoDoCertificado(
+      certificado.tipo,
+      modelo,
+      valores,
+      certificado.dados?.atividades,
+      certificado.dados?.criterioAtividades
+    ),
   });
   const prefixo = PREFIXO_ARQUIVO[certificado.tipo] || "certificado";
   return { buffer, nomeArquivo: `${prefixo}-${valores.codigo}.pdf` };

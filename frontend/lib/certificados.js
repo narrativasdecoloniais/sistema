@@ -17,6 +17,13 @@ export const ROTULOS_TIPO_CERTIFICADO = {
 // própria no admin: a carta de aceite (Submissões › Carta de aceite, com a
 // divulgação do resultado) e a declaração de monitoria (aba Declaração da
 // Monitoria, com a divulgação do resultado da monitoria).
+// Título padrão do verso do certificado de participação conforme "Quem
+// recebe" (Edicao.certificadoPresencaCriterio) — espelho de
+// tituloVersoPadrao em backend/src/services/certificados.service.js.
+export function tituloVersoPadrao(criterio) {
+  return criterio === "INSCRITOS_CREDENCIADOS" ? "Atividades inscritas" : "Atividades realizadas";
+}
+
 export const TIPOS_LIBERADOS_COM_RESULTADO = ["CARTA_ACEITE", "DECLARACAO_MONITORIA"];
 
 // Página de cada tipo em mm — mesma base do gerador de PDF

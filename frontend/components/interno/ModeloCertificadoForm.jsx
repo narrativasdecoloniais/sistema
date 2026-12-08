@@ -23,6 +23,7 @@ import {
   documentoDoTipo,
   limitesPosicaoQr,
   paginaCertificado,
+  tituloVersoPadrao,
 } from "@/lib/certificados";
 import stylesCampo from "./CampoPrime.module.scss";
 import estilosResultado from "./ResultadoSubmissoesPainel.module.scss";
@@ -143,6 +144,9 @@ export default function ModeloCertificadoForm({
   simulacoes = [],
   // Atividades reais da edição para a prévia do verso (participação).
   atividadesExemploVerso = [],
+  // "Quem recebe" do certificado de presença, que escolhe as atividades do
+  // verso e o título padrão dele.
+  criterioPresenca = null,
   outrosTipos = [],
   aoSalvar,
   // Rotas do modelo — por padrão as de Certificados; a carta de aceite usa as
@@ -589,7 +593,7 @@ export default function ModeloCertificadoForm({
                   id={`titulo-verso-${tipo}`}
                   rotulo="Título do verso"
                   value={form.tituloVerso || ""}
-                  placeholder="Atividades realizadas"
+                  placeholder={tituloVersoPadrao(criterioPresenca)}
                   maxLength={120}
                   onChange={(evento) => alterar("tituloVerso", evento.target.value)}
                   erro={erros.tituloVerso}
@@ -694,6 +698,7 @@ export default function ModeloCertificadoForm({
             opcoesQuantidade={QUANTIDADES_PREVIA_VERSO}
             aoMudarQuantidade={setQuantidadeVerso}
             idQuantidade={`quantidade-verso-${tipo}`}
+            tituloPadrao={tituloVersoPadrao(criterioPresenca)}
           />
         )}
 

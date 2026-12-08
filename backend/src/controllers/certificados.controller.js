@@ -71,7 +71,7 @@ const definirLiberacao = asyncHandler(async (req, res) => {
 const salvarCriterioPresenca = asyncHandler(async (req, res) => {
   const { criterio } = criterioPresencaSchema.parse(req.body);
   const salvo = await certificadosService.salvarCriterioPresenca(req.params.edicaoId, criterio);
-  return res.json({ criterio: salvo, mensagem: "Critério do certificado de presença salvo." });
+  return res.json({ criterio: salvo, mensagem: "Critério salvo. Use \"Gerar\" em Presença em atividade e em Participação no evento para aplicar." });
 });
 
 const gerar = asyncHandler(async (req, res) => {

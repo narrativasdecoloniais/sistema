@@ -128,6 +128,8 @@ function itemParticipacao(edicao, usuario, atividades = []) {
       ...dadosPessoa(usuario),
       cargaHoraria: edicao.cargaHorariaTotal ?? null,
       atividades,
+      // "Quem recebe" com que as atividades foram escolhidas (título do verso).
+      criterioAtividades: edicao.certificadoPresencaCriterio,
     },
   };
 }
