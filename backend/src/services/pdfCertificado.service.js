@@ -5,8 +5,8 @@ const { JSDOM } = require("jsdom");
 const { substituirMarcadores } = require("../utils/marcadoresCertificado");
 const { faixaCodigoQr, TAMANHO_CODIGO_QR_PT } = require("../utils/paginaCertificado");
 
-// Desenha um certificado (A4 paisagem — retrato na carta de aceite —, só
-// frente): imagem de fundo cobrindo a página, texto do modelo dentro da caixa definida pelas margens e QR code de
+// Desenha um certificado (A4 paisagem — retrato na carta de aceite —; o de
+// participação pode ter verso com as atividades): imagem de fundo cobrindo a página, texto do modelo dentro da caixa definida pelas margens e QR code de
 // validação na posição escolhida. Puro — recebe o fundo já carregado e os valores
 // dos marcadores; quem busca dados/arquivos é certificados.service.js.
 
@@ -280,11 +280,238 @@ function desenharQr(doc, { imagemQr, modelo, cor, codigo, fontes, pagina }) {
 }
 
 // ---------------------------------------------------------------------------
+// Verso com as atividades (só participação no evento)
+// ---------------------------------------------------------------------------
+
+// Geometria em mm/pt — a prévia do admin (PreviaVersoCertificado) usa os
+// mesmos números (lib/certificados.js#GEOMETRIA_VERSO).
+const VERSO = {
+  tituloPt: 20,
+  subtituloPt: 9.5,
+  filete: { largura: 18, espessura: 0.8 }, // mm / pt
+  espacoCabecalho: 7, // mm entre o cabeçalho e os cartões
+  rodapePt: 7.5,
+  espacoRodape: 5, // mm entre os cartões e o rodapé
+  espacoCartoes: 4, // mm entre cartões
+  larguraMaxCartao: 110, // mm
+  paddingCartao: 4.5, // mm
+  raioCartao: 2.5, // mm
+  tipoPt: 7,
+  nomePt: 10.5,
+  metaPt: 8,
+  linhasNome: 3,
+};
+
+// "em 11 de novembro de 2026" → "11 de novembro de 2026"
+function dataDoCartao(dataAtividade) {
+  return String(dataAtividade || "").replace(/^em\s+/, "");
+}
+
+function metaDoCartao(atividade) {
+  const carga = atividade.cargaHoraria ? `${atividade.cargaHoraria} h` : "";
+  return [dataDoCartao(atividade.dataAtividade), carga].filter(Boolean).join(" · ");
+}
+
+function totalCargaHoraria(atividades) {
+  return atividades.reduce((total, a) => total + (Number(a.cargaHoraria) || 0), 0);
+}
+
+// Altura de um cartão para uma largura de coluna (o maior conteúdo define a
+// altura de todos, pra grade ficar alinhada).
+function alturaCartoes(doc, atividades, larguraCartao, fontes) {
+  const pad = VERSO.paddingCartao * MM;
+  const larguraTexto = larguraCartao - pad * 2 - 3; // 3 pt do filete lateral
+  const alturaLinhaNome = doc.font(fontes.negrito).fontSize(VERSO.nomePt).currentLineHeight(true) * 1.15;
+  let maior = 0;
+  for (const atividade of atividades) {
+    const alturaNome = Math.min(
+      doc.font(fontes.negrito).fontSize(VERSO.nomePt).heightOfString(atividade.atividade || "", { width: larguraTexto, lineGap: VERSO.nomePt * 0.15 }),
+      alturaLinhaNome * VERSO.linhasNome
+    );
+    const tipo = atividade.tipoAtividade ? VERSO.tipoPt * 1.3 + 1.5 * MM : 0;
+    const meta = metaDoCartao(atividade) ? 2 * MM + VERSO.metaPt * 1.25 : 0;
+    maior = Math.max(maior, pad * 2 + tipo + alturaNome + meta);
+  }
+  return maior;
+}
+
+// Escolhe colunas (até 4) para caber numa página; se nem assim couber,
+// pagina com a maior grade possível.
+function planejarGrade(doc, atividades, { largura, altura, fontes }) {
+  const n = atividades.length;
+  const gap = VERSO.espacoCartoes * MM;
+  const minimo = n === 1 ? 1 : n <= 4 ? 2 : 3;
+  let plano = null;
+  for (let colunas = minimo; colunas <= Math.max(minimo, 4); colunas += 1) {
+    const larguraCartao = Math.min((largura - gap * (colunas - 1)) / colunas, VERSO.larguraMaxCartao * MM);
+    const alturaCartao = alturaCartoes(doc, atividades, larguraCartao, fontes);
+    const linhasPorPagina = Math.max(1, Math.floor((altura + gap) / (alturaCartao + gap)));
+    plano = { colunas, larguraCartao, alturaCartao, linhasPorPagina, porPagina: colunas * linhasPorPagina };
+    if (plano.porPagina >= n || colunas >= 4) break;
+  }
+  return plano;
+}
+
+function desenharCartao(doc, atividade, { x, y, largura, altura, fontes, corTexto, corDestaque }) {
+  const pad = VERSO.paddingCartao * MM;
+  doc.save();
+  doc.roundedRect(x, y, largura, altura, VERSO.raioCartao * MM).fillOpacity(0.62).fill("#FFFFFF");
+  doc.restore();
+  doc.save();
+  doc
+    .roundedRect(x, y, largura, altura, VERSO.raioCartao * MM)
+    .lineWidth(0.6)
+    .strokeOpacity(0.35)
+    .stroke(corDestaque);
+  doc.restore();
+  // Filete lateral na cor de destaque.
+  doc.save();
+  doc.rect(x + pad, y + pad, 1.4, altura - pad * 2).fill(corDestaque);
+  doc.restore();
+
+  const xTexto = x + pad + 6;
+  const larguraTexto = largura - pad * 2 - 6;
+  let cursor = y + pad;
+  if (atividade.tipoAtividade) {
+    doc
+      .fillColor(corDestaque)
+      .font(fontes.negrito)
+      .fontSize(VERSO.tipoPt)
+      .text(atividade.tipoAtividade.toUpperCase(), xTexto, cursor, {
+        width: larguraTexto,
+        characterSpacing: 0.8,
+        lineBreak: false,
+        ellipsis: true,
+      });
+    cursor += VERSO.tipoPt * 1.3 + 1.5 * MM;
+  }
+  const alturaLinhaNome = doc.font(fontes.negrito).fontSize(VERSO.nomePt).currentLineHeight(true) * 1.15;
+  doc.fillColor(corTexto).text(atividade.atividade || "", xTexto, cursor, {
+    width: larguraTexto,
+    height: alturaLinhaNome * VERSO.linhasNome,
+    lineGap: VERSO.nomePt * 0.15,
+    ellipsis: true,
+  });
+  const meta = metaDoCartao(atividade);
+  if (meta) {
+    doc.save();
+    doc
+      .fillOpacity(0.78)
+      .fillColor(corTexto)
+      .font(fontes.normal)
+      .fontSize(VERSO.metaPt)
+      .text(meta, xTexto, y + altura - pad - VERSO.metaPt * 1.25, { width: larguraTexto, lineBreak: false, ellipsis: true });
+    doc.restore();
+  }
+}
+
+// verso: { titulo, subtitulo, atividades, imagemFundo, margemHorizontal,
+// margemVertical, corTexto, corDestaque }. Uma página (ou mais, se as
+// atividades não couberem) depois da frente.
+function desenharVerso(doc, verso, { fontes, larguraPagina, alturaPagina, codigo }) {
+  const x0 = verso.margemHorizontal * MM;
+  const y0 = verso.margemVertical * MM;
+  const largura = larguraPagina - x0 * 2;
+  const alturaArea = alturaPagina - y0 * 2;
+  const corTexto = verso.corTexto || "#2B2622";
+  const corDestaque = verso.corDestaque || corTexto;
+  const atividades = verso.atividades;
+  const total = totalCargaHoraria(atividades);
+  const rodape = [
+    `${atividades.length} ${atividades.length === 1 ? "atividade" : "atividades"}${total ? ` · ${total} horas` : ""}`,
+    `Código de validação ${codigo}`,
+  ];
+
+  // Cabeçalho medido uma vez (repete em cada página).
+  const alturaTitulo = doc.font(fontes.negrito).fontSize(VERSO.tituloPt).heightOfString(verso.titulo, { width: largura });
+  const alturaSubtitulo = verso.subtitulo
+    ? doc.font(fontes.normal).fontSize(VERSO.subtituloPt).heightOfString(verso.subtitulo, { width: largura, lineGap: 1.5 })
+    : 0;
+  const alturaCabecalho = alturaTitulo + (alturaSubtitulo ? 2 * MM + alturaSubtitulo : 0) + 3 * MM + VERSO.filete.espessura;
+  const alturaRodape = VERSO.rodapePt * 1.3;
+  const topoGrade = y0 + alturaCabecalho + VERSO.espacoCabecalho * MM;
+  const alturaGrade = alturaArea - (topoGrade - y0) - alturaRodape - VERSO.espacoRodape * MM;
+
+  const plano = planejarGrade(doc, atividades, { largura, altura: alturaGrade, fontes });
+  const gap = VERSO.espacoCartoes * MM;
+  const paginas = [];
+  for (let i = 0; i < atividades.length; i += plano.porPagina) paginas.push(atividades.slice(i, i + plano.porPagina));
+
+  paginas.forEach((daPagina, indicePagina) => {
+    doc.addPage({ size: [larguraPagina, alturaPagina], margin: 0 });
+    if (verso.imagemFundo) {
+      doc.image(verso.imagemFundo, 0, 0, { cover: [larguraPagina, alturaPagina], align: "center", valign: "center" });
+    }
+
+    // Cabeçalho
+    let cursor = y0;
+    doc.fillColor(corTexto).font(fontes.negrito).fontSize(VERSO.tituloPt);
+    doc.text(paginas.length > 1 && indicePagina > 0 ? `${verso.titulo} (continuação)` : verso.titulo, x0, cursor, {
+      width: largura,
+      align: "center",
+    });
+    cursor += alturaTitulo;
+    if (verso.subtitulo) {
+      cursor += 2 * MM;
+      doc.save();
+      doc.fillOpacity(0.8).fillColor(corTexto).font(fontes.normal).fontSize(VERSO.subtituloPt);
+      doc.text(verso.subtitulo, x0, cursor, { width: largura, align: "center", lineGap: 1.5 });
+      doc.restore();
+      cursor += alturaSubtitulo;
+    }
+    cursor += 3 * MM;
+    const larguraFilete = VERSO.filete.largura * MM;
+    doc.save();
+    doc.rect(x0 + (largura - larguraFilete) / 2, cursor, larguraFilete, VERSO.filete.espessura).fill(corDestaque);
+    doc.restore();
+
+    // Grade, centralizada nos dois eixos.
+    const linhas = Math.ceil(daPagina.length / plano.colunas);
+    const alturaUsada = linhas * plano.alturaCartao + (linhas - 1) * gap;
+    const yGrade = topoGrade + Math.max(0, (alturaGrade - alturaUsada) / 2);
+    daPagina.forEach((atividade, i) => {
+      const linha = Math.floor(i / plano.colunas);
+      const naLinha = Math.min(plano.colunas, daPagina.length - linha * plano.colunas);
+      const larguraLinha = naLinha * plano.larguraCartao + (naLinha - 1) * gap;
+      const coluna = i % plano.colunas;
+      desenharCartao(doc, atividade, {
+        x: x0 + (largura - larguraLinha) / 2 + coluna * (plano.larguraCartao + gap),
+        y: yGrade + linha * (plano.alturaCartao + gap),
+        largura: plano.larguraCartao,
+        altura: plano.alturaCartao,
+        fontes,
+        corTexto,
+        corDestaque,
+      });
+    });
+
+    // Rodapé
+    const yRodape = y0 + alturaArea - alturaRodape;
+    doc.save();
+    doc.fillOpacity(0.78).fillColor(corTexto).font(fontes.normal).fontSize(VERSO.rodapePt);
+    doc.text(rodape[0], x0, yRodape, { width: largura / 2, align: "left", lineBreak: false });
+    const textoDireita = paginas.length > 1 ? `${rodape[1]} · ${indicePagina + 1}/${paginas.length}` : rodape[1];
+    doc.text(textoDireita, x0 + largura / 2, yRodape, { width: largura / 2, align: "right", lineBreak: false });
+    doc.restore();
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Documento
 // ---------------------------------------------------------------------------
 
 // pagina: { largura, altura } em mm (utils/paginaCertificado.js).
-async function gerarPdfCertificado({ modelo, valores, codigo, urlValidacao, imagemFundo, titulo, pagina = PAGINA_PADRAO }) {
+// verso (opcional): ver desenharVerso — só com atividades.
+async function gerarPdfCertificado({
+  modelo,
+  valores,
+  codigo,
+  urlValidacao,
+  imagemFundo,
+  titulo,
+  pagina = PAGINA_PADRAO,
+  verso = null,
+}) {
   const larguraPagina = pagina.largura * MM;
   const alturaPagina = pagina.altura * MM;
   const doc = new PDFDocument({
@@ -341,6 +568,10 @@ async function gerarPdfCertificado({ modelo, valores, codigo, urlValidacao, imag
     color: { dark: corQr, light: "#0000" },
   });
   desenharQr(doc, { imagemQr, modelo, cor: corQr, codigo, fontes, pagina });
+
+  if (verso?.atividades?.length) {
+    desenharVerso(doc, verso, { fontes, larguraPagina, alturaPagina, codigo });
+  }
 
   doc.end();
   return terminou;

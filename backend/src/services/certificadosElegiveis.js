@@ -92,16 +92,43 @@ async function participacaoEvento(db, edicao) {
     where: { edicaoId: edicao.id, credenciadoEm: { not: null } },
     select: { usuario: { select: CAMPOS_USUARIO } },
   });
-  return inscricoes
-    .filter((i) => contaValida(i.usuario))
-    .map(({ usuario }) => itemParticipacao(edicao, usuario));
+  const validas = inscricoes.filter((i) => contaValida(i.usuario));
+  const atividades = await atividadesDoVerso(db, edicao);
+  return validas.map(({ usuario }) => itemParticipacao(edicao, usuario, atividades.get(usuario.id)));
 }
 
-function itemParticipacao(edicao, usuario) {
+// Verso do certificado de participação: as atividades em que a pessoa tem
+// direito ao certificado de presença, pelo mesmo critério da edição
+// (filtroPresencaAtividade), em ordem cronológica. usuarioId restringe a uma
+// pessoa (inclusão manual). Devolve Map usuarioId → lista.
+async function atividadesDoVerso(db, edicao, usuarioId = null) {
+  const inscricoes = await db.inscricaoAtividade.findMany({
+    where: {
+      atividade: { edicaoId: edicao.id },
+      ...(usuarioId ? { usuarioId } : {}),
+      ...filtroPresencaAtividade(edicao),
+    },
+    select: { usuarioId: true, atividade: INCLUDE_ATIVIDADE },
+    orderBy: [{ atividade: { inicioAtividade: "asc" } }, { atividade: { nome: "asc" } }],
+  });
+  const porUsuario = new Map();
+  for (const { usuarioId: id, atividade } of inscricoes) {
+    if (!porUsuario.has(id)) porUsuario.set(id, []);
+    porUsuario.get(id).push({ ...dadosAtividade(atividade), cargaHoraria: atividade.cargaHoraria ?? null });
+  }
+  return porUsuario;
+}
+
+function itemParticipacao(edicao, usuario, atividades = []) {
   return {
     chave: chaveUsuario(usuario.id),
     usuarioId: usuario.id,
-    dados: { ...dadosEdicao(edicao), ...dadosPessoa(usuario), cargaHoraria: edicao.cargaHorariaTotal ?? null },
+    dados: {
+      ...dadosEdicao(edicao),
+      ...dadosPessoa(usuario),
+      cargaHoraria: edicao.cargaHorariaTotal ?? null,
+      atividades,
+    },
   };
 }
 
@@ -410,8 +437,10 @@ async function listarElegiveis(db, edicao, tipo, opcoes) {
 // com o que houver de dado — ex. avaliador sem decisão registrada.
 async function montarItemManual(db, edicao, tipo, usuario, atividade) {
   switch (tipo) {
-    case "PARTICIPACAO_EVENTO":
-      return itemParticipacao(edicao, usuario);
+    case "PARTICIPACAO_EVENTO": {
+      const atividades = await atividadesDoVerso(db, edicao, usuario.id);
+      return itemParticipacao(edicao, usuario, atividades.get(usuario.id));
+    }
     case "PRESENCA_ATIVIDADE":
       return itemPresenca(edicao, usuario, atividade);
     case "AVALIADOR": {

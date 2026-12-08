@@ -1225,40 +1225,50 @@ model SubmissaoAutor {
 // modelo usa mais. liberadoEm nulo = participantes ainda não veem nem baixam
 // os certificados desse tipo.
 model ModeloCertificado {
-  id                  String                         @id @default(uuid())
-  edicaoId            String
-  edicao              Edicao                         @relation(fields: [edicaoId], references: [id], onDelete: Cascade)
-  tipo                TipoCertificado
-  imagemFundo         String?
-  larguraFundo        Int?
-  alturaFundo         Int?
-  texto               String                         @db.Text
-  margemSuperior      Float
-  margemInferior      Float
-  margemEsquerda      Float
-  margemDireita       Float
-  alinhamento         AlinhamentoCertificado         @default(CENTRO)
-  alinhamentoVertical AlinhamentoVerticalCertificado @default(CENTRO)
-  fonte               FonteCertificado               @default(ARCHIVO)
-  tamanhoFonte        Float                          @default(16)
-  entrelinha          Float                          @default(1.4)
-  corTexto            String                         @default("#2B2622")
+  id                    String                         @id @default(uuid())
+  edicaoId              String
+  edicao                Edicao                         @relation(fields: [edicaoId], references: [id], onDelete: Cascade)
+  tipo                  TipoCertificado
+  imagemFundo           String?
+  larguraFundo          Int?
+  alturaFundo           Int?
+  texto                 String                         @db.Text
+  margemSuperior        Float
+  margemInferior        Float
+  margemEsquerda        Float
+  margemDireita         Float
+  alinhamento           AlinhamentoCertificado         @default(CENTRO)
+  alinhamentoVertical   AlinhamentoVerticalCertificado @default(CENTRO)
+  fonte                 FonteCertificado               @default(ARCHIVO)
+  tamanhoFonte          Float                          @default(16)
+  entrelinha            Float                          @default(1.4)
+  corTexto              String                         @default("#2B2622")
   // QR code em posição livre: canto superior esquerdo do QR, em mm a partir
   // das bordas esquerda e superior da página (sem default — o padrão depende
   // da página do tipo, ver modeloPadrao em certificados.service.js). O código
   // escrito embaixo segue alinhamentoCodigoQr (sem JUSTIFICADO).
-  esquerdaQr          Float
-  topoQr              Float
-  tamanhoQr           Float                          @default(24)
-  alinhamentoCodigoQr AlinhamentoCertificado         @default(CENTRO)
+  esquerdaQr            Float
+  topoQr                Float
+  tamanhoQr             Float                          @default(24)
+  alinhamentoCodigoQr   AlinhamentoCertificado         @default(CENTRO)
   // Cor dos módulos do QR (e do código escrito embaixo); o fundo do QR é
   // transparente, então a cor precisa contrastar com a imagem de fundo.
-  corQr               String                         @default("#000000")
+  corQr                 String                         @default("#000000")
   // Sobrescreve a carga horária natural do tipo (edição, atividade…) — ex.
   // as 60 h da monitoria, que não vêm de nenhum outro lugar.
-  cargaHoraria        Int?
-  liberadoEm          DateTime?
-  updatedAt           DateTime                       @updatedAt
+  cargaHoraria          Int?
+  // Verso com as atividades da pessoa (só PARTICIPACAO_EVENTO): um cartão por
+  // atividade que ela tem direito no certificado de presença (mesmo critério,
+  // Edicao.certificadoPresencaCriterio), lido de Certificado.dados.atividades.
+  // Fundo próprio opcional e área definida por duas margens (mm).
+  versoAtividades       Boolean                        @default(false)
+  tituloVerso           String?
+  imagemFundoVerso      String?
+  margemVersoHorizontal Float                          @default(25)
+  margemVersoVertical   Float                          @default(22)
+  corDestaqueVerso      String                         @default("#8A4B2A")
+  liberadoEm            DateTime?
+  updatedAt             DateTime                       @updatedAt
 
   @@unique([edicaoId, tipo])
   @@map("modelos_certificado")

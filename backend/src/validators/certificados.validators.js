@@ -83,6 +83,14 @@ function modeloCertificadoSchema(tipo) {
         .max(2000, "Carga horária grande demais")
         .nullable()
         .optional(),
+      // Verso com as atividades (só participação no evento — o serviço ignora
+      // nos demais tipos).
+      versoAtividades: z.boolean().optional(),
+      tituloVerso: z.string().trim().max(120, "O título do verso pode ter até 120 caracteres").nullable().optional(),
+      imagemFundoVerso: imagemFundoSchema,
+      margemVersoHorizontal: numero(0, 80, "a margem lateral do verso").optional(),
+      margemVersoVertical: numero(0, 60, "a margem superior/inferior do verso").optional(),
+      corDestaqueVerso: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Escolha uma cor de destaque válida").optional(),
     })
     .refine((d) => d.margemSuperior + d.margemInferior <= pagina.altura - SOBRA_MINIMA_MM, {
       message: "As margens superior e inferior somadas deixam pouco espaço para o texto",
@@ -166,10 +174,13 @@ const envioEmailSchema = z
 // Valores escolhidos na simulação da prévia (marcador → texto); o serviço só
 // aceita os marcadores simuláveis do tipo.
 const simulacaoPreviaSchema = z.record(z.string().max(60), z.string().max(500)).nullish();
+// Quantas atividades de exemplo vão no verso da prévia.
+const quantidadeVersoPreviaSchema = z.number().int().min(1).max(40).nullish();
 
 module.exports = {
   TIPOS_CERTIFICADO,
   simulacaoPreviaSchema,
+  quantidadeVersoPreviaSchema,
   criterioPresencaSchema,
   membroEquipeSchema,
   convidadoSchema,

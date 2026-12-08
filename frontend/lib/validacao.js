@@ -871,6 +871,11 @@ export const modeloCertificadoSchema = (pagina) =>
         .max(2000, "Carga horária grande demais")
         .nullable()
         .optional(),
+      versoAtividades: z.boolean().optional(),
+      tituloVerso: z.string().trim().max(120, "O título do verso pode ter até 120 caracteres").nullable().optional(),
+      margemVersoHorizontal: numeroCertificado(0, 80, "a margem lateral do verso").optional(),
+      margemVersoVertical: numeroCertificado(0, 60, "a margem superior/inferior do verso").optional(),
+      corDestaqueVerso: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Escolha uma cor de destaque válida").optional(),
     })
     .refine((d) => d.margemSuperior + d.margemInferior <= pagina.altura - 20, {
       message: "As margens superior e inferior somadas deixam pouco espaço para o texto",

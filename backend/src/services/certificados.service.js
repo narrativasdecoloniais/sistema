@@ -132,6 +132,12 @@ const LAYOUT_PADRAO_TIPO = {
   DECLARACAO_MONITORIA: LAYOUT_RETRATO,
 };
 
+// Verso com as atividades: só no certificado de participação no evento.
+const TIPO_COM_VERSO = "PARTICIPACAO_EVENTO";
+const TITULO_VERSO_PADRAO = "Atividades realizadas";
+const CAMPOS_VERSO = ["versoAtividades", "tituloVerso", "margemVersoHorizontal", "margemVersoVertical", "corDestaqueVerso"];
+const MAX_ATIVIDADES_EXEMPLO = 12;
+
 const CAMPOS_LAYOUT = [
   "margemSuperior",
   "margemInferior",
@@ -172,6 +178,12 @@ function modeloPadrao(tipo) {
     tamanhoQr: 24,
     corQr: "#000000",
     cargaHoraria: null,
+    versoAtividades: false,
+    tituloVerso: null,
+    imagemFundoVerso: null,
+    margemVersoHorizontal: 25,
+    margemVersoVertical: 22,
+    corDestaqueVerso: "#8A4B2A",
     liberadoEm: null,
     updatedAt: null,
     ...LAYOUT_PADRAO_TIPO[tipo],
@@ -271,7 +283,9 @@ async function carregarFundo(url) {
 // Vários tipos podem apontar pro mesmo arquivo ("Copiar layout").
 async function removerFundoSeSemUso(url) {
   if (!url) return;
-  const emUso = await prisma.modeloCertificado.count({ where: { imagemFundo: url } });
+  const emUso = await prisma.modeloCertificado.count({
+    where: { OR: [{ imagemFundo: url }, { imagemFundoVerso: url }] },
+  });
   if (emUso > 0) return;
   cacheFundos.delete(url);
   await storageService.removerImagemPublica(url).catch((erro) => {
@@ -488,7 +502,7 @@ function situacaoEmail(certificado) {
 
 async function listar(edicaoId) {
   const edicao = await buscarEdicao(edicaoId);
-  const [modelos, certificados, elegiveisPorTipo, simulacoes, atividades, equipe, convidados] = await Promise.all([
+  const [modelos, certificados, elegiveisPorTipo, simulacoes, atividadesVerso, atividades, equipe, convidados] = await Promise.all([
     modelosDaEdicao(edicaoId),
     prisma.certificado.findMany({
       where: { edicaoId, tipo: { in: TIPOS_TELA_CERTIFICADOS } },
@@ -511,6 +525,7 @@ async function listar(edicaoId) {
     }),
     Promise.all(TIPOS_TELA_CERTIFICADOS.map((tipo) => listarElegiveis(prisma, edicao, tipo))),
     simulacoesDaEdicao(edicaoId, TIPOS_TELA_CERTIFICADOS),
+    atividadesExemplo(edicaoId),
     // Pra inclusão manual de presença.
     prisma.atividade.findMany({ where: { edicaoId }, select: { id: true, nome: true }, orderBy: { nome: "asc" } }),
     listarEquipe(edicaoId),
@@ -548,6 +563,8 @@ async function listar(edicaoId) {
     marcadores: MARCADORES_POR_TIPO,
     exemplos: Object.fromEntries(TIPOS_TELA_CERTIFICADOS.map((tipo) => [tipo, valoresExemplo(edicao, tipo, modelos[tipo])])),
     simulacoes,
+    // Prévia do verso do certificado de participação.
+    atividadesExemploVerso: atividadesVerso,
     resumo,
     equipe,
     convidados,
@@ -627,9 +644,42 @@ async function salvarModelo(edicaoId, tipo, corpo) {
     imagem = origem;
   }
 
-  const dados = { texto, ...imagem };
+  // Fundo do verso: mesmas regras do fundo da frente (null remove, data URI
+  // é arquivo novo, URL só se já for um fundo desta edição).
+  let imagemVerso = { imagemFundoVerso: atual?.imagemFundoVerso ?? null };
+  let arquivoNovoVerso = null;
+  if (tipo !== TIPO_COM_VERSO || corpo.imagemFundoVerso === null) {
+    imagemVerso = { imagemFundoVerso: null };
+  } else if (typeof corpo.imagemFundoVerso === "string" && corpo.imagemFundoVerso.startsWith("data:")) {
+    const { buffer } = storageService.decodificarDataUri(corpo.imagemFundoVerso);
+    const normalizado = await normalizarFundo(buffer);
+    try {
+      arquivoNovoVerso = await storageService.salvarBufferPublico(normalizado.buffer, "image/jpeg", "jpg", PASTA_FUNDOS);
+    } catch (erro) {
+      if (arquivoNovo) await storageService.removerImagemPublica(arquivoNovo).catch(() => {});
+      throw erro;
+    }
+    imagemVerso = { imagemFundoVerso: arquivoNovoVerso };
+  } else if (typeof corpo.imagemFundoVerso === "string" && corpo.imagemFundoVerso !== atual?.imagemFundoVerso) {
+    const origem = await prisma.modeloCertificado.findFirst({
+      where: { edicaoId, OR: [{ imagemFundo: corpo.imagemFundoVerso }, { imagemFundoVerso: corpo.imagemFundoVerso }] },
+      select: { id: true },
+    });
+    if (!origem) throw new ErroHttp(400, "Imagem de fundo do verso inválida. Envie o arquivo novamente.");
+    imagemVerso = { imagemFundoVerso: corpo.imagemFundoVerso };
+  }
+
+  const dados = { texto, ...imagem, ...imagemVerso };
   for (const campo of CAMPOS_LAYOUT) {
     if (corpo[campo] !== undefined) dados[campo] = corpo[campo];
+  }
+  if (tipo === TIPO_COM_VERSO) {
+    for (const campo of CAMPOS_VERSO) {
+      if (corpo[campo] !== undefined) dados[campo] = corpo[campo];
+    }
+    if (dados.tituloVerso !== undefined) dados.tituloVerso = dados.tituloVerso?.trim() || null;
+  } else {
+    dados.versoAtividades = false;
   }
 
   let modelo;
@@ -641,13 +691,51 @@ async function salvarModelo(edicaoId, tipo, corpo) {
     });
   } catch (erro) {
     if (arquivoNovo) await storageService.removerImagemPublica(arquivoNovo).catch(() => {});
+    if (arquivoNovoVerso) await storageService.removerImagemPublica(arquivoNovoVerso).catch(() => {});
     throw erro;
   }
 
   if (atual?.imagemFundo && atual.imagemFundo !== modelo.imagemFundo) {
     await removerFundoSeSemUso(atual.imagemFundo);
   }
+  if (atual?.imagemFundoVerso && atual.imagemFundoVerso !== modelo.imagemFundoVerso) {
+    await removerFundoSeSemUso(atual.imagemFundoVerso);
+  }
   return projetarModelo(modelo);
+}
+
+// Atividades reais da edição (as que exigem inscrição) para a prévia do verso.
+async function atividadesExemplo(edicaoId) {
+  const atividades = await prisma.atividade.findMany({
+    where: { edicaoId, exigeInscricao: true },
+    select: INCLUDE_ATIVIDADE.select,
+    orderBy: [{ inicioAtividade: "asc" }, { nome: "asc" }],
+    take: MAX_ATIVIDADES_EXEMPLO,
+  });
+  if (atividades.length > 0) {
+    return atividades.map((a) => ({ ...dadosAtividade(a), cargaHoraria: a.cargaHoraria ?? null }));
+  }
+  return [
+    { atividade: "Oficina de narrativas decoloniais", tipoAtividade: "Oficina", dataAtividade: "em 11 de novembro de 2026", cargaHoraria: 4 },
+    { atividade: "Mesa-redonda: educação antirracista na escola pública", tipoAtividade: "Mesa-redonda", dataAtividade: "em 12 de novembro de 2026", cargaHoraria: 3 },
+    { atividade: "Roda de conversa sobre interculturalidade", tipoAtividade: "Roda de conversa", dataAtividade: "em 12 de novembro de 2026", cargaHoraria: 2 },
+  ];
+}
+
+// O que desenhar no verso; null = sem verso (desligado, outro tipo ou
+// ninguém com atividade).
+async function versoDoCertificado(tipo, modelo, valores, atividades) {
+  if (tipo !== TIPO_COM_VERSO || !modelo.versoAtividades || !atividades?.length) return null;
+  return {
+    titulo: modelo.tituloVerso?.trim() || TITULO_VERSO_PADRAO,
+    subtitulo: [valores.nome, valores.edicao].filter(Boolean).join(" — "),
+    atividades,
+    imagemFundo: await carregarFundo(modelo.imagemFundoVerso),
+    margemHorizontal: modelo.margemVersoHorizontal,
+    margemVertical: modelo.margemVersoVertical,
+    corTexto: modelo.corTexto,
+    corDestaque: modelo.corDestaqueVerso,
+  };
 }
 
 function modeloSemMeta(modelo) {
@@ -656,7 +744,7 @@ function modeloSemMeta(modelo) {
 }
 
 // PDF de exemplo com o modelo ainda não salvo (o que está no formulário).
-async function previa(edicaoId, tipo, corpo, simulacao = null) {
+async function previa(edicaoId, tipo, corpo, simulacao = null, quantidadeAtividadesVerso = null) {
   exigirTipo(tipo);
   const edicao = await buscarEdicao(edicaoId);
   const atual = await modeloDoTipo(edicaoId, tipo);
@@ -672,6 +760,21 @@ async function previa(edicaoId, tipo, corpo, simulacao = null) {
 
   const modelo = { ...atual, ...corpo, texto: sanitizarTextoCertificado(corpo.texto) };
   const valores = { ...valoresExemplo(edicao, tipo, modelo), ...valoresSimulados(tipo, simulacao) };
+  if (corpo.imagemFundoVerso === undefined) modelo.imagemFundoVerso = atual.imagemFundoVerso;
+  else if (typeof corpo.imagemFundoVerso === "string" && corpo.imagemFundoVerso.startsWith("data:")) {
+    // Fundo do verso ainda não salvo: normalizado e usado direto, sem subir.
+    const { buffer } = await normalizarFundo(storageService.decodificarDataUri(corpo.imagemFundoVerso).buffer);
+    modelo.imagemFundoVerso = null;
+    modelo.bufferFundoVerso = buffer;
+  }
+  let verso = null;
+  if (tipo === TIPO_COM_VERSO && modelo.versoAtividades) {
+    const exemplos = await atividadesExemplo(edicaoId);
+    const quantidade = quantidadeAtividadesVerso || Math.min(4, exemplos.length);
+    const lista = Array.from({ length: quantidade }, (_, i) => exemplos[i % exemplos.length]);
+    verso = await versoDoCertificado(tipo, modelo, valores, lista);
+    if (verso && modelo.bufferFundoVerso) verso.imagemFundo = modelo.bufferFundoVerso;
+  }
   return gerarPdfCertificado({
     modelo,
     valores,
@@ -680,6 +783,7 @@ async function previa(edicaoId, tipo, corpo, simulacao = null) {
     imagemFundo,
     titulo: `Prévia — ${ROTULOS_TIPO[tipo]}`,
     pagina: paginaCertificado(tipo),
+    verso,
   });
 }
 
@@ -901,6 +1005,7 @@ async function montarPdf(certificado, modelo) {
           ? `Declaração de monitoria — ${valores.nome || ""}`
           : `Certificado — ${ROTULOS_TIPO[certificado.tipo]} — ${valores.nome || ""}`,
     pagina: paginaCertificado(certificado.tipo),
+    verso: await versoDoCertificado(certificado.tipo, modelo, valores, certificado.dados?.atividades),
   });
   const prefixo = PREFIXO_ARQUIVO[certificado.tipo] || "certificado";
   return { buffer, nomeArquivo: `${prefixo}-${valores.codigo}.pdf` };

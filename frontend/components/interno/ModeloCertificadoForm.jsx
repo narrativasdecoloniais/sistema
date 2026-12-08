@@ -7,8 +7,11 @@ import CampoRichText from "@/components/forms/CampoRichText";
 import CampoLogo from "./CampoLogo";
 import CampoIntervalo from "./CampoIntervalo";
 import CampoNumero from "./CampoNumero";
+import CampoCheckbox from "./CampoCheckbox";
+import CampoTexto from "./CampoTexto";
 import CampoSelecao from "./CampoSelecao";
 import PreviaCertificado from "./PreviaCertificado";
+import PreviaVersoCertificado from "./PreviaVersoCertificado";
 import SimulacaoPrevia, { gruposVisiveis, valoresSimulados } from "./SimulacaoPrevia";
 import { useToast } from "./ToastProvider";
 import { salvarBlob } from "@/lib/apiClient";
@@ -47,11 +50,25 @@ export const CAMPOS_MODELO = [
   "alinhamentoCodigoQr",
   "corQr",
   "cargaHoraria",
+  // Verso com as atividades (só participação no evento).
+  "versoAtividades",
+  "tituloVerso",
+  "imagemFundoVerso",
+  "margemVersoHorizontal",
+  "margemVersoVertical",
+  "corDestaqueVerso",
 ];
 
-// "Copiar layout" leva o fundo e a posição/tipografia/QR — o texto e a carga
-// horária são de cada tipo.
-const CAMPOS_LAYOUT = CAMPOS_MODELO.filter((campo) => !["texto", "cargaHoraria"].includes(campo));
+const CAMPOS_VERSO = CAMPOS_MODELO.filter((campo) => /Verso$/.test(campo) || campo === "versoAtividades");
+
+// "Copiar layout" leva o fundo e a posição/tipografia/QR da frente — o texto,
+// a carga horária e o verso são de cada tipo.
+const CAMPOS_LAYOUT = CAMPOS_MODELO.filter(
+  (campo) => !["texto", "cargaHoraria"].includes(campo) && !CAMPOS_VERSO.includes(campo)
+);
+
+const TIPO_COM_VERSO = "PARTICIPACAO_EVENTO";
+const QUANTIDADES_PREVIA_VERSO = [1, 2, 3, 4, 6, 8, 9, 12, 16, 20];
 
 export function formDoModelo(modelo) {
   return Object.fromEntries(CAMPOS_MODELO.map((campo) => [campo, modelo[campo] ?? null]));
@@ -124,6 +141,8 @@ export default function ModeloCertificadoForm({
   // Valores reais da edição para os marcadores de lista fechada (atividade,
   // modalidade, área, função) — ver SimulacaoPrevia.
   simulacoes = [],
+  // Atividades reais da edição para a prévia do verso (participação).
+  atividadesExemploVerso = [],
   outrosTipos = [],
   aoSalvar,
   // Rotas do modelo — por padrão as de Certificados; a carta de aceite usa as
@@ -142,6 +161,16 @@ export default function ModeloCertificadoForm({
   const [dimensoes, setDimensoes] = useState(null);
   const [origemCopia, setOrigemCopia] = useState("");
   const [escolhasSimulacao, setEscolhasSimulacao] = useState({});
+  const [quantidadeVerso, setQuantidadeVerso] = useState(4);
+  const temVerso = tipo === TIPO_COM_VERSO;
+  const versoAtivo = temVerso && form.versoAtividades;
+  const atividadesPreviaVerso = useMemo(
+    () =>
+      atividadesExemploVerso.length > 0
+        ? Array.from({ length: quantidadeVerso }, (_, i) => atividadesExemploVerso[i % atividadesExemploVerso.length])
+        : [],
+    [atividadesExemploVerso, quantidadeVerso]
+  );
 
   const gruposSimulacao = useMemo(() => gruposVisiveis(simulacoes, form.texto), [simulacoes, form.texto]);
   const simulacao = useMemo(
@@ -220,7 +249,11 @@ export default function ModeloCertificadoForm({
     const janela = window.open("", "_blank");
     setGerandoPrevia(true);
     try {
-      const blob = await api.previa(edicaoId, tipo, { ...form, simulacao });
+      const blob = await api.previa(edicaoId, tipo, {
+        ...form,
+        simulacao,
+        ...(versoAtivo ? { quantidadeAtividadesVerso: quantidadeVerso } : {}),
+      });
       if (janela) janela.location.href = URL.createObjectURL(blob);
       else salvarBlob(blob, `previa-${documento.arquivo}.pdf`);
     } catch (erro) {
@@ -538,6 +571,89 @@ export default function ModeloCertificadoForm({
             </div>
           </Secao>
         )}
+
+        {temVerso && (
+          <Secao
+            titulo="Verso com as atividades"
+            descricao="Acrescenta ao certificado uma página com um cartão para cada atividade da pessoa — as mesmas que dão direito ao certificado de presença, conforme “Quem recebe” na aba Emitidos. Quem não tem nenhuma recebe só a frente."
+          >
+            <CampoCheckbox
+              id={`verso-${tipo}`}
+              rotulo="Incluir o verso com as atividades"
+              checked={Boolean(form.versoAtividades)}
+              onChange={(marcado) => alterar("versoAtividades", marcado)}
+            />
+            {versoAtivo && (
+              <>
+                <CampoTexto
+                  id={`titulo-verso-${tipo}`}
+                  rotulo="Título do verso"
+                  value={form.tituloVerso || ""}
+                  placeholder="Atividades realizadas"
+                  maxLength={120}
+                  onChange={(evento) => alterar("tituloVerso", evento.target.value)}
+                  erro={erros.tituloVerso}
+                />
+                <CampoLogo
+                  id={`fundo-verso-${tipo}`}
+                  rotulo="Imagem de fundo do verso (opcional)"
+                  valor={form.imagemFundoVerso}
+                  onChange={(valor) => alterar("imagemFundoVerso", valor)}
+                  dimensaoMax={Math.max(pagina.fundoRecomendado.largura, pagina.fundoRecomendado.altura)}
+                  tamanhoMaxArquivo={TAMANHO_MAX_FUNDO}
+                  textoItem="imagem"
+                  forcarJpeg
+                />
+                <p className={styles.textoApoio}>
+                  Mesmo tamanho da frente ({pagina.fundoRecomendado.largura} × {pagina.fundoRecomendado.altura} px). Uma
+                  arte mais limpa — só bordas e marca —, já que os cartões ocupam o centro da página. Sem imagem, o
+                  verso sai em fundo branco.
+                </p>
+                <div className={styles.gradeCampos}>
+                  <CampoIntervalo
+                    id={`margem-verso-h-${tipo}`}
+                    rotulo="Margem lateral"
+                    valor={form.margemVersoHorizontal}
+                    onChange={(valor) => alterar("margemVersoHorizontal", valor)}
+                    min={0}
+                    max={80}
+                    unidade=" mm"
+                    erro={erros.margemVersoHorizontal}
+                  />
+                  <CampoIntervalo
+                    id={`margem-verso-v-${tipo}`}
+                    rotulo="Margem superior e inferior"
+                    valor={form.margemVersoVertical}
+                    onChange={(valor) => alterar("margemVersoVertical", valor)}
+                    min={0}
+                    max={60}
+                    unidade=" mm"
+                    erro={erros.margemVersoVertical}
+                  />
+                  <div className={stylesCampo.grupo}>
+                    <label htmlFor={`cor-verso-${tipo}`} className={stylesCampo.rotulo}>
+                      Cor de destaque dos cartões
+                    </label>
+                    <div className={styles.linhaCor}>
+                      <input
+                        id={`cor-verso-${tipo}`}
+                        type="color"
+                        className={styles.seletorCor}
+                        value={form.corDestaqueVerso || "#8A4B2A"}
+                        onChange={(evento) => alterar("corDestaqueVerso", evento.target.value.toUpperCase())}
+                      />
+                      <code className={styles.valorCor}>{form.corDestaqueVerso || "#8A4B2A"}</code>
+                    </div>
+                  </div>
+                </div>
+                <p className={styles.textoApoio}>
+                  A fonte e a cor do texto são as da frente. Os certificados já emitidos ganham o verso depois de
+                  “Gerar” na aba Emitidos, que grava as atividades de cada pessoa.
+                </p>
+              </>
+            )}
+          </Secao>
+        )}
       </div>
 
       <aside className={styles.lateral} aria-label="Prévia e ações">
@@ -567,6 +683,19 @@ export default function ModeloCertificadoForm({
                 ? `Ainda vale o modelo padrão — as ${documento.plural} usam ele até você salvar um modelo próprio.`
                 : "Este tipo ainda usa o modelo padrão — salve para poder liberar os certificados."}
         </p>
+
+        {versoAtivo && atividadesPreviaVerso.length > 0 && (
+          <PreviaVersoCertificado
+            modelo={form}
+            valores={valoresPrevia}
+            atividades={atividadesPreviaVerso}
+            pagina={pagina}
+            quantidade={quantidadeVerso}
+            opcoesQuantidade={QUANTIDADES_PREVIA_VERSO}
+            aoMudarQuantidade={setQuantidadeVerso}
+            idQuantidade={`quantidade-verso-${tipo}`}
+          />
+        )}
 
         <SimulacaoPrevia
           tipo={tipo}
