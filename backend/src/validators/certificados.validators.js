@@ -169,6 +169,13 @@ const membroEquipeSchema = z.object({
   ...contaOuEmailSchema,
 });
 
+const importacaoEquipeSchema = z.object({
+  usuarioIds: z
+    .array(z.string().uuid("Conta inválida"), { invalid_type_error: "Escolha as pessoas" })
+    .min(1, "Escolha ao menos uma pessoa")
+    .max(2000, "Pessoas demais de uma vez"),
+});
+
 const convidadoSchema = z.object(contaOuEmailSchema);
 
 // Por tipos (todos os válidos deles) ou pelos certificados selecionados.
@@ -193,6 +200,7 @@ module.exports = {
   criterioPresencaSchema,
   minimoAvaliacoesSchema,
   membroEquipeSchema,
+  importacaoEquipeSchema,
   convidadoSchema,
   envioEmailSchema,
   tipoCertificadoSchema,

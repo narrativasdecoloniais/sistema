@@ -1461,6 +1461,57 @@ async function salvarMembroEquipe(edicaoId, id, dados) {
   return prisma.membroEquipe.update({ where: { id }, data: campos });
 }
 
+// Administradores e organizadores (papel global, aba Equipe de Participantes)
+// para o "Importar da equipe de gestão": o papel não é por edição, então nada
+// entra sozinho — a organização escolhe quem vira membro desta edição.
+async function candidatosEquipeGestao(edicaoId) {
+  await buscarEdicao(edicaoId);
+  const [contas, membros] = await Promise.all([
+    prisma.usuario.findMany({
+      where: { papeis: { hasSome: ["ADMIN", "ORGANIZADOR"] }, ativo: true, anonimizadoEm: null },
+      select: { id: true, nome: true, email: true, papeis: true },
+      orderBy: { nome: "asc" },
+    }),
+    prisma.membroEquipe.findMany({ where: { edicaoId }, select: { usuarioId: true, email: true } }),
+  ]);
+  const naEquipe = new Set(membros.map((m) => m.usuarioId).filter(Boolean));
+  const emailsNaEquipe = new Set(membros.map((m) => m.email?.toLowerCase()).filter(Boolean));
+  return contas.map((conta) => ({
+    id: conta.id,
+    nome: conta.nome,
+    email: conta.email,
+    papel: conta.papeis.includes("ADMIN") ? "ADMIN" : "ORGANIZADOR",
+    naEquipe: naEquipe.has(conta.id) || emailsNaEquipe.has(conta.email.toLowerCase()),
+  }));
+}
+
+// Inclui contas existentes na equipe desta edição de uma vez (importação da
+// equipe de gestão e "Adicionar à equipe do evento" da aba Usuários), com o
+// nome da conta. Quem já está na equipe — pela conta ou pelo e-mail — fica
+// como está; contas inválidas são ignoradas.
+async function importarMembrosEquipe(edicaoId, usuarioIds) {
+  await buscarEdicao(edicaoId);
+  const ids = [...new Set(usuarioIds)];
+  const [contas, membros] = await Promise.all([
+    prisma.usuario.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, nome: true, email: true, ativo: true, anonimizadoEm: true },
+    }),
+    prisma.membroEquipe.findMany({ where: { edicaoId }, select: { usuarioId: true, email: true } }),
+  ]);
+  const naEquipe = new Set(membros.map((m) => m.usuarioId).filter(Boolean));
+  const emailsNaEquipe = new Set(membros.map((m) => m.email?.toLowerCase()).filter(Boolean));
+  const novas = contas.filter(
+    (c) => contaValida(c) && !naEquipe.has(c.id) && !emailsNaEquipe.has(c.email.toLowerCase())
+  );
+  if (novas.length > 0) {
+    await prisma.membroEquipe.createMany({
+      data: novas.map((c) => ({ edicaoId, nome: c.nome, email: c.email.toLowerCase(), usuarioId: c.id })),
+    });
+  }
+  return { incluidos: novas.length, jaNaEquipe: ids.length - novas.length };
+}
+
 // Bloqueado com certificado não revogado — revogue antes (o código já pode
 // ter sido entregue).
 async function excluirMembroEquipe(edicaoId, id) {
@@ -1699,6 +1750,8 @@ module.exports = {
   validar,
   pdfPublico,
   salvarMembroEquipe,
+  candidatosEquipeGestao,
+  importarMembrosEquipe,
   excluirMembroEquipe,
   atualizarConvidado,
   solicitarEnvioEmail,

@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { Pencil, Trash2, UserPlus } from "lucide-react";
+import { Pencil, Trash2, UserPlus, Users } from "lucide-react";
 import Botao from "@/components/forms/Botao";
 import Modal from "./Modal";
 import ModalConfirmacao from "./ModalConfirmacao";
 import CampoTexto from "./CampoTexto";
 import BuscaUsuario from "./BuscaUsuario";
+import ImportarEquipeGestaoModal from "./ImportarEquipeGestaoModal";
 import { ROTULOS_SITUACAO_CONTA, situacaoConta } from "./CampoContaOuEmail";
 import CabecalhoTabela, { LinhaSemResultado } from "./CabecalhoTabela";
 import BotaoExportarTabela from "./BotaoExportarTabela";
@@ -161,6 +162,7 @@ export default function EquipeEventoAba({ edicaoId, equipe, recarregar }) {
   const { notificar } = useToast();
   const tabela = useTabela(equipe, COLUNAS);
   const [editando, setEditando] = useState(null); // null | "novo" | membro
+  const [importando, setImportando] = useState(false);
   const [excluindo, setExcluindo] = useState(null);
   const [processando, setProcessando] = useState(false);
 
@@ -185,16 +187,22 @@ export default function EquipeEventoAba({ edicaoId, equipe, recarregar }) {
           Quem recebe o certificado &quot;Equipe do evento&quot;. Depois de incluir, use &quot;Gerar&quot; nesse tipo, na
           aba Emitidos.
         </p>
-        <Botao type="button" onClick={() => setEditando("novo")}>
-          <UserPlus size={18} strokeWidth={1.5} aria-hidden="true" />
-          Adicionar membro
-        </Botao>
+        <div className={estilos.acoes}>
+          <Botao type="button" variante="secundario" onClick={() => setImportando(true)}>
+            <Users size={18} strokeWidth={1.5} aria-hidden="true" />
+            Importar da equipe de gestão
+          </Botao>
+          <Botao type="button" onClick={() => setEditando("novo")}>
+            <UserPlus size={18} strokeWidth={1.5} aria-hidden="true" />
+            Adicionar membro
+          </Botao>
+        </div>
       </div>
 
       {equipe.length === 0 ? (
         <div className={styles.vazio}>
           <p>Nenhum membro da equipe cadastrado.</p>
-          <p className={styles.vazioApoio}>Adicione as pessoas das comissões e da coordenação do evento.</p>
+          <p className={styles.vazioApoio}>Adicione as pessoas das comissões e da coordenação uma a uma, ou importe da equipe de gestão.</p>
         </div>
       ) : (
         <div className={styles.tabelaWrapper}>
@@ -245,6 +253,17 @@ export default function EquipeEventoAba({ edicaoId, equipe, recarregar }) {
           onFechar={() => setEditando(null)}
           onSalvo={async () => {
             setEditando(null);
+            await recarregar();
+          }}
+        />
+      )}
+
+      {importando && (
+        <ImportarEquipeGestaoModal
+          edicaoId={edicaoId}
+          onFechar={() => setImportando(false)}
+          onImportado={async () => {
+            setImportando(false);
             await recarregar();
           }}
         />

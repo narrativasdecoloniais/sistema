@@ -1,10 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { Mail, ShieldPlus } from "lucide-react";
+import { Mail, ShieldPlus, Award } from "lucide-react";
 import CabecalhoTabela, { CelulaSelecao, LinhaSemResultado } from "./CabecalhoTabela";
 import BotaoExportarTabela, { BotaoAcaoTabela } from "./BotaoExportarTabela";
 import EnviarEmailModal from "./EnviarEmailModal";
+import ModalConfirmacao from "./ModalConfirmacao";
+import { useToast } from "./ToastProvider";
+import { certificadosAdmin } from "@/lib/certificados";
 import useTabela from "./useTabela";
 import useSelecaoLinhas from "./useSelecaoLinhas";
 import { formatarIdentificacao } from "@/lib/identificacao";
@@ -105,13 +108,34 @@ const COLUNAS = [
 // gestão — organizador(a) com permissões ou administrador(a), no
 // ConcederAcessoModal aberto pelo ParticipantesPainel — e enviar e-mail às
 // linhas selecionadas
-// (EnviarEmailModal).
+// (EnviarEmailModal) ou incluí-las na equipe do evento desta edição (quem
+// recebe o certificado "Equipe do evento", aba de mesmo nome em Certificados).
 export default function UsuariosEdicaoTabela({ usuarios, aoDarAcesso, edicaoId, edicaoNome }) {
   const tabela = useTabela(usuarios, COLUNAS);
   const selecao = useSelecaoLinhas(tabela);
   const [enviandoEmail, setEnviandoEmail] = useState(false);
+  const [confirmandoEquipe, setConfirmandoEquipe] = useState(false);
+  const [incluindoEquipe, setIncluindoEquipe] = useState(false);
+  const { notificar } = useToast();
   // Na ordem da tabela — o primeiro alimenta a pré-visualização.
   const selecionados = tabela.linhasVisiveis.filter((usuario) => selecao.estaSelecionado(usuario.id));
+
+  async function incluirNaEquipe() {
+    setIncluindoEquipe(true);
+    try {
+      const resposta = await certificadosAdmin.importarMembrosEquipe(
+        edicaoId,
+        selecionados.map((usuario) => usuario.id)
+      );
+      notificar(resposta.mensagem);
+      selecao.limpar();
+      setConfirmandoEquipe(false);
+    } catch (erro) {
+      notificar(erro.message, "erro");
+    } finally {
+      setIncluindoEquipe(false);
+    }
+  }
 
   if (usuarios.length === 0) {
     return (
@@ -128,6 +152,12 @@ export default function UsuariosEdicaoTabela({ usuarios, aoDarAcesso, edicaoId, 
           <BotaoAcaoTabela onClick={() => setEnviandoEmail(true)}>
             <Mail size={16} strokeWidth={1.5} aria-hidden="true" />
             Enviar e-mail ({selecao.quantidade})
+          </BotaoAcaoTabela>
+        )}
+        {selecao.quantidade > 0 && (
+          <BotaoAcaoTabela onClick={() => setConfirmandoEquipe(true)}>
+            <Award size={16} strokeWidth={1.5} aria-hidden="true" />
+            Adicionar à equipe do evento ({selecao.quantidade})
           </BotaoAcaoTabela>
         )}
       </BotaoExportarTabela>
@@ -186,6 +216,21 @@ export default function UsuariosEdicaoTabela({ usuarios, aoDarAcesso, edicaoId, 
           })}
         </tbody>
       </table>
+      {confirmandoEquipe && (
+        <ModalConfirmacao
+          titulo="Adicionar à equipe do evento"
+          mensagem={`${
+            selecionados.length === 1
+              ? `${selecionados[0].nome} entra`
+              : `${selecionados.length} pessoas entram`
+          } na equipe do evento desta edição (quem recebe o certificado "Equipe do evento"), com o nome da conta. Quem já está na equipe fica como está. A lista fica em Certificados › Equipe do evento.`}
+          rotuloConfirmar="Adicionar"
+          perigo={false}
+          confirmando={incluindoEquipe}
+          onConfirmar={incluirNaEquipe}
+          onCancelar={() => setConfirmandoEquipe(false)}
+        />
+      )}
       {enviandoEmail && (
         <EnviarEmailModal
           edicaoId={edicaoId}

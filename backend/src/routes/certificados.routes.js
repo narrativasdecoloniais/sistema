@@ -14,6 +14,8 @@ router.patch("/modelos/:tipo/liberacao", certificadosController.definirLiberacao
 router.put("/criterio-presenca", certificadosController.salvarCriterioPresenca);
 router.put("/minimo-avaliacoes", certificadosController.salvarMinimoAvaliacoes);
 router.post("/manual", certificadosController.incluirManual);
+router.get("/equipe/candidatos-gestao", certificadosController.candidatosEquipeGestao);
+router.post("/equipe/importacao", certificadosController.importarMembrosEquipe);
 router.post("/equipe", certificadosController.salvarMembroEquipe);
 router.put("/equipe/:id", certificadosController.salvarMembroEquipe);
 router.delete("/equipe/:id", certificadosController.excluirMembroEquipe);

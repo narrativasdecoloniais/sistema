@@ -167,6 +167,11 @@ export const certificadosAdmin = {
   salvarMembroEquipe: (edicaoId, id, dados) =>
     id ? apiClient.put(`${base(edicaoId)}/equipe/${id}`, dados) : apiClient.post(`${base(edicaoId)}/equipe`, dados),
   excluirMembroEquipe: (edicaoId, id) => apiClient.delete(`${base(edicaoId)}/equipe/${id}`),
+  // Administradores e organizadores, com naEquipe para quem já está na lista.
+  candidatosEquipeGestao: (edicaoId) => apiClient.get(`${base(edicaoId)}/equipe/candidatos-gestao`),
+  // Contas existentes de uma vez, com o nome da conta (já na equipe = ignorada).
+  importarMembrosEquipe: (edicaoId, usuarioIds) =>
+    apiClient.post(`${base(edicaoId)}/equipe/importacao`, { usuarioIds }),
   atualizarConvidado: (edicaoId, id, dados) => apiClient.patch(`${base(edicaoId)}/convidados/${id}`, dados),
   async baixar(edicaoId, certificado) {
     const blob = await apiClient.blob(`${base(edicaoId)}/${certificado.id}/pdf`);

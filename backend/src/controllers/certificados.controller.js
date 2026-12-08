@@ -9,6 +9,7 @@ const {
   revogacaoSchema,
   revogacaoEmLoteSchema,
   membroEquipeSchema,
+  importacaoEquipeSchema,
   convidadoSchema,
   envioEmailSchema,
   simulacaoPreviaSchema,
@@ -131,6 +132,21 @@ const salvarMembroEquipe = asyncHandler(async (req, res) => {
   });
 });
 
+const candidatosEquipeGestao = asyncHandler(async (req, res) => {
+  const candidatos = await certificadosService.candidatosEquipeGestao(req.params.edicaoId);
+  return res.json({ candidatos });
+});
+
+const importarMembrosEquipe = asyncHandler(async (req, res) => {
+  const { usuarioIds } = importacaoEquipeSchema.parse(req.body);
+  const { incluidos, jaNaEquipe } = await certificadosService.importarMembrosEquipe(req.params.edicaoId, usuarioIds);
+  const partes = [
+    incluidos === 1 ? "1 pessoa incluída na equipe do evento" : `${incluidos} pessoas incluídas na equipe do evento`,
+  ];
+  if (jaNaEquipe > 0) partes.push(jaNaEquipe === 1 ? "1 já estava na equipe" : `${jaNaEquipe} já estavam na equipe`);
+  return res.status(201).json({ incluidos, jaNaEquipe, mensagem: `${partes.join("; ")}.` });
+});
+
 const excluirMembroEquipe = asyncHandler(async (req, res) => {
   await certificadosService.excluirMembroEquipe(req.params.edicaoId, req.params.id);
   return res.json({ mensagem: "Membro removido da equipe." });
@@ -160,6 +176,8 @@ const retomarEnvioEmail = asyncHandler(async (req, res) => {
 
 module.exports = {
   salvarMembroEquipe,
+  candidatosEquipeGestao,
+  importarMembrosEquipe,
   excluirMembroEquipe,
   atualizarConvidado,
   enviarPorEmail,
