@@ -106,7 +106,7 @@ const TEXTOS_PADRAO = {
   ATUACAO_ATIVIDADE:
     "<p>Certificamos que <strong>{{nome}}</strong> atuou como {{funcao}} na atividade <em>{{atividade}}</em>, realizada {{dataAtividade}}, no {{edicao}}, com carga horária de {{cargaHoraria}} horas.</p>",
   EQUIPE_EVENTO:
-    "<p>Certificamos que <strong>{{nome}}</strong> integrou a {{funcao}} do {{edicao}}, realizado {{periodoEvento}}, com carga horária de {{cargaHoraria}} horas.</p>",
+    "<p>Certificamos que <strong>{{nome}}</strong> integrou a equipe do {{edicao}}, realizado {{periodoEvento}}, com carga horária de {{cargaHoraria}} horas.</p>",
   DECLARACAO_MONITORIA:
     "<p><strong>DECLARAÇÃO</strong></p><p></p><p>Declaramos que <strong>{{nome}}</strong>, documento {{documento}}, foi selecionado(a) para atuar como monitor(a) voluntário(a) do {{edicao}}, que será realizado {{periodoEvento}}, em {{local}}.</p><p>A seleção foi divulgada em {{dataResultado}}. Esta declaração é emitida a pedido da pessoa interessada, para apresentação onde for necessário.</p><p></p><p>{{cidade}}, {{dataEmissao}}.</p><p></p><p>Comissão Organizadora<br>{{edicao}}</p>",
   CARTA_ACEITE:
@@ -1432,7 +1432,7 @@ async function listarEquipe(edicaoId) {
       usuario: SELECT_CONTA_VINCULADA,
       _count: { select: { certificados: { where: { revogadoEm: null } } } },
     },
-    orderBy: [{ funcao: "asc" }, { nome: "asc" }],
+    orderBy: { nome: "asc" },
   });
 }
 
@@ -1449,8 +1449,9 @@ async function salvarMembroEquipe(edicaoId, id, dados) {
   await buscarEdicao(edicaoId);
   const campos = {
     nome: dados.nome,
-    funcao: dados.funcao,
-    cargaHoraria: dados.cargaHoraria ?? null,
+    // Só mexe em função/carga se vierem (o formulário não as pede mais).
+    ...(dados.funcao !== undefined ? { funcao: dados.funcao || null } : {}),
+    ...(dados.cargaHoraria !== undefined ? { cargaHoraria: dados.cargaHoraria ?? null } : {}),
     ...(await camposMembro(dados)),
   };
   if (!id) return prisma.membroEquipe.create({ data: { ...campos, edicaoId } });

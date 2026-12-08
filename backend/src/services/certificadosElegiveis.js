@@ -360,7 +360,7 @@ async function equipeEvento(db, edicao) {
   const membros = await db.membroEquipe.findMany({
     where: { edicaoId: edicao.id },
     select: { id: true, nome: true, funcao: true, cargaHoraria: true, usuario: { select: CAMPOS_USUARIO } },
-    orderBy: [{ funcao: "asc" }, { nome: "asc" }],
+    orderBy: { nome: "asc" },
   });
   return membros
     .filter((m) => !m.usuario || contaValida(m.usuario))
@@ -372,7 +372,7 @@ async function equipeEvento(db, edicao) {
         ...dadosEdicao(edicao),
         nome: m.nome,
         documento: formatarDocumento(m.usuario),
-        funcao: m.funcao,
+        funcao: m.funcao || "",
         cargaHoraria: m.cargaHoraria ?? null,
       },
     }));

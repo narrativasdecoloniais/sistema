@@ -796,8 +796,9 @@ model MembroEquipe {
   email        String?
   usuarioId    String?
   usuario      Usuario? @relation(fields: [usuarioId], references: [id], onDelete: SetNull)
-  // Ex.: "Comissão Organizadora", "Comissão Científica".
-  funcao       String
+  // Ex.: "Comissão Organizadora". Não é mais pedida no cadastro (nulo nos
+  // novos); as antigas continuam valendo no marcador {{funcao}}.
+  funcao       String?
   cargaHoraria Int?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt

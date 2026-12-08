@@ -45,7 +45,8 @@ const ESPECIFICOS = {
     { chave: "tipoAtividade", descricao: "tipo da atividade (ex. Mesa-redonda)" },
     { chave: "dataAtividade", descricao: "data da atividade (ex. em 11 de novembro de 2026)" },
   ],
-  EQUIPE_EVENTO: [{ chave: "funcao", descricao: "função na equipe (ex. Comissão Organizadora)" }],
+  // A função não é mais pedida no cadastro da equipe: sai vazia para os novos.
+  EQUIPE_EVENTO: [{ chave: "funcao", descricao: "função na equipe (só de quem foi cadastrado com função)" }],
   CARTA_ACEITE: [
     { chave: "titulo", descricao: "título do trabalho" },
     { chave: "autores", descricao: "todos os autores (ex. Ana Souza, João Lima e Maria Reis)" },

@@ -157,7 +157,8 @@ const contaOuEmailSchema = {
 
 const membroEquipeSchema = z.object({
   nome: z.string().trim().min(2, "Informe o nome").max(200, "Nome grande demais"),
-  funcao: z.string().trim().min(2, "Informe a função (ex. Comissão Organizadora)").max(120, "Função grande demais"),
+  // Função e carga não são mais pedidas no cadastro: ausentes, ficam como estão.
+  funcao: z.string().trim().max(120, "Função grande demais").nullable().optional(),
   cargaHoraria: z
     .number({ invalid_type_error: "Carga horária inválida" })
     .int("A carga horária deve ser um número inteiro")

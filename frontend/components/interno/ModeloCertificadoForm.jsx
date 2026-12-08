@@ -106,7 +106,7 @@ const AJUDA_CARGA = {
   AVALIADOR: "Se ficar vazio, o campo {{cargaHoraria}} sai em branco.",
   MONITOR: "Se ficar vazio, o campo {{cargaHoraria}} sai em branco.",
   ATUACAO_ATIVIDADE: "Deixe vazio para usar a carga horária de cada atividade.",
-  EQUIPE_EVENTO: "Deixe vazio para usar a carga horária informada em cada membro da equipe.",
+  EQUIPE_EVENTO: "A carga horária do certificado de equipe vem daqui (a de cada membro não é mais pedida).",
 };
 
 // A carta de aceite e a declaração de monitoria não têm carga horária.
