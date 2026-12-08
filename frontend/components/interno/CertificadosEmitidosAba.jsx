@@ -355,9 +355,8 @@ export default function CertificadosEmitidosAba({ edicaoId, dados, recarregar })
                   </CampoSelecao>
                   <p className={styles.textoApoio}>
                     {dados.criterioPresenca === "INSCRITOS_CREDENCIADOS"
-                      ? "Entra quem se inscreveu na atividade — confirmado ou em lista de espera — e se credenciou no evento, mesmo sem a presença registrada nela."
-                      : "Entra só quem teve a presença registrada na atividade (QR, crachá ou equipe)."}{" "}
-                    Mudar o critério não cria nem revoga nada: use &quot;Gerar&quot; depois.
+                      ? "Inscritos (inclusive lista de espera) credenciados no evento. Use \"Gerar\" depois de mudar."
+                      : "Só quem teve presença registrada na atividade. Use \"Gerar\" depois de mudar."}
                   </p>
                 </div>
               )}

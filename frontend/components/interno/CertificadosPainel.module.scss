@@ -200,6 +200,9 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 1rem;
+  // Cada cartão na própria altura — o de Presença em atividade tem o
+  // seletor de critério e não deve esticar os vizinhos da linha.
+  align-items: start;
 }
 
 .cartaoTipo {
