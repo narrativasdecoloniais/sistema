@@ -435,6 +435,7 @@ module.exports = {
   CRITERIOS_PRESENCA,
   CAMPOS_USUARIO,
   INCLUDE_ATIVIDADE,
+  dadosAtividade,
   listarElegiveis,
   montarItemManual,
   contaValida,

@@ -9,6 +9,7 @@ import CampoIntervalo from "./CampoIntervalo";
 import CampoNumero from "./CampoNumero";
 import CampoSelecao from "./CampoSelecao";
 import PreviaCertificado from "./PreviaCertificado";
+import SimulacaoPrevia, { gruposVisiveis, valoresSimulados } from "./SimulacaoPrevia";
 import { useToast } from "./ToastProvider";
 import { salvarBlob } from "@/lib/apiClient";
 import { modeloCertificadoSchema } from "@/lib/validacao";
@@ -120,6 +121,9 @@ export default function ModeloCertificadoForm({
   alterado,
   marcadores,
   exemplo,
+  // Valores reais da edição para os marcadores de lista fechada (atividade,
+  // modalidade, área, função) — ver SimulacaoPrevia.
+  simulacoes = [],
   outrosTipos = [],
   aoSalvar,
   // Rotas do modelo — por padrão as de Certificados; a carta de aceite usa as
@@ -137,10 +141,20 @@ export default function ModeloCertificadoForm({
   const [gerandoPrevia, setGerandoPrevia] = useState(false);
   const [dimensoes, setDimensoes] = useState(null);
   const [origemCopia, setOrigemCopia] = useState("");
+  const [escolhasSimulacao, setEscolhasSimulacao] = useState({});
 
+  const gruposSimulacao = useMemo(() => gruposVisiveis(simulacoes, form.texto), [simulacoes, form.texto]);
+  const simulacao = useMemo(
+    () => valoresSimulados(gruposSimulacao, escolhasSimulacao),
+    [gruposSimulacao, escolhasSimulacao]
+  );
   const valoresPrevia = useMemo(
-    () => ({ ...exemplo, cargaHoraria: form.cargaHoraria != null ? String(form.cargaHoraria) : exemplo.cargaHoraria }),
-    [exemplo, form.cargaHoraria]
+    () => ({
+      ...exemplo,
+      ...simulacao,
+      cargaHoraria: form.cargaHoraria != null ? String(form.cargaHoraria) : exemplo.cargaHoraria,
+    }),
+    [exemplo, simulacao, form.cargaHoraria]
   );
   const desconhecidos = marcadoresDesconhecidos(form.texto, marcadores);
   const avisos = form.imagemFundo ? avisosFundo(dimensoes, pagina) : [];
@@ -206,7 +220,7 @@ export default function ModeloCertificadoForm({
     const janela = window.open("", "_blank");
     setGerandoPrevia(true);
     try {
-      const blob = await api.previa(edicaoId, tipo, form);
+      const blob = await api.previa(edicaoId, tipo, { ...form, simulacao });
       if (janela) janela.location.href = URL.createObjectURL(blob);
       else salvarBlob(blob, `previa-${documento.arquivo}.pdf`);
     } catch (erro) {
@@ -529,7 +543,9 @@ export default function ModeloCertificadoForm({
       <aside className={styles.lateral} aria-label="Prévia e ações">
         <PreviaCertificado modelo={form} valores={valoresPrevia} pagina={pagina} aoCarregarFundo={setDimensoes} />
         <p className={styles.textoApoio}>
-          Prévia aproximada, com dados de exemplo. Use &quot;Pré-visualizar PDF&quot; para ver o arquivo final.
+          Prévia aproximada
+          {Object.keys(simulacao).length > 0 ? ", com os valores simulados abaixo" : ", com dados de exemplo"}. Use
+          &quot;Pré-visualizar PDF&quot; para ver o arquivo final.
         </p>
 
         <div className={styles.acoesModelo}>
@@ -551,6 +567,13 @@ export default function ModeloCertificadoForm({
                 ? `Ainda vale o modelo padrão — as ${documento.plural} usam ele até você salvar um modelo próprio.`
                 : "Este tipo ainda usa o modelo padrão — salve para poder liberar os certificados."}
         </p>
+
+        <SimulacaoPrevia
+          tipo={tipo}
+          grupos={gruposSimulacao}
+          escolhas={escolhasSimulacao}
+          aoEscolher={(chave, indice) => setEscolhasSimulacao((atual) => ({ ...atual, [chave]: indice }))}
+        />
 
         {outrosTipos.length > 0 && (
           <div className={styles.copiarLayout}>

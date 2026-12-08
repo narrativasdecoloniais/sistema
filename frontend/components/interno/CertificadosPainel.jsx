@@ -117,6 +117,7 @@ export default function CertificadosPainel({ edicaoId, dadosIniciais }) {
             alterado={alterado(tipoAtivo)}
             marcadores={dados.marcadores[tipoAtivo]}
             exemplo={dados.exemplos[tipoAtivo]}
+            simulacoes={dados.simulacoes?.[tipoAtivo]}
             outrosTipos={dados.tipos
               .filter(({ tipo }) => tipo !== tipoAtivo)
               .map(({ tipo, rotulo }) => ({ tipo, rotulo, form: rascunhos[tipo] }))}

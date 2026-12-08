@@ -163,8 +163,13 @@ const envioEmailSchema = z
   })
   .refine((d) => d.tipos || d.ids, { message: "Escolha os tipos ou os certificados", path: ["tipos"] });
 
+// Valores escolhidos na simulação da prévia (marcador → texto); o serviço só
+// aceita os marcadores simuláveis do tipo.
+const simulacaoPreviaSchema = z.record(z.string().max(60), z.string().max(500)).nullish();
+
 module.exports = {
   TIPOS_CERTIFICADO,
+  simulacaoPreviaSchema,
   criterioPresencaSchema,
   membroEquipeSchema,
   convidadoSchema,

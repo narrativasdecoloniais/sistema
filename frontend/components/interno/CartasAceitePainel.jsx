@@ -161,6 +161,7 @@ export default function CartasAceitePainel({ edicaoId, dadosIniciais }) {
           alterado={modeloAlterado}
           marcadores={dados.marcadores}
           exemplo={dados.exemplo}
+          simulacoes={dados.simulacoes}
           aoSalvar={(modelo) => {
             setDados((atual) => ({ ...atual, modelo }));
             setForm(formDoModelo(modelo));

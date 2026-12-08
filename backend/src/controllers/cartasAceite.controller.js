@@ -1,6 +1,11 @@
 const { z } = require("zod");
 const asyncHandler = require("../utils/asyncHandler");
-const { modeloCertificadoSchema, revogacaoSchema, revogacaoEmLoteSchema } = require("../validators/certificados.validators");
+const {
+  modeloCertificadoSchema,
+  revogacaoSchema,
+  revogacaoEmLoteSchema,
+  simulacaoPreviaSchema,
+} = require("../validators/certificados.validators");
 const certificadosService = require("../services/certificados.service");
 const { DECISOES_CARTA } = require("../utils/criterioCartaAceite");
 const { enviarPdf } = require("./certificados.controller");
@@ -39,7 +44,8 @@ const salvarModelo = asyncHandler(async (req, res) => {
 
 const previa = asyncHandler(async (req, res) => {
   const dados = modeloCertificadoSchema("CARTA_ACEITE").parse(req.body);
-  const buffer = await certificadosService.previa(req.params.edicaoId, "CARTA_ACEITE", dados);
+  const simulacao = simulacaoPreviaSchema.parse(req.body.simulacao);
+  const buffer = await certificadosService.previa(req.params.edicaoId, "CARTA_ACEITE", dados, simulacao);
   return enviarPdf(res, { buffer, nomeArquivo: "previa-carta-de-aceite.pdf" }, { inline: true });
 });
 

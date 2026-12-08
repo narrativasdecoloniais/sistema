@@ -1,0 +1,98 @@
+// Simulação da prévia do certificado (ModeloCertificadoForm).
+
+.simulacao {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--borda);
+}
+
+.titulo {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--texto);
+}
+
+.descricao {
+  margin: 0.25rem 0 0;
+  font-size: 0.8125rem;
+  color: var(--texto-suave);
+}
+
+.grupo {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.linha {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+
+  > :first-child {
+    flex: 1;
+    min-width: 0;
+  }
+
+  select {
+    text-overflow: ellipsis;
+  }
+}
+
+.setas {
+  display: flex;
+  gap: 0.25rem;
+  flex-shrink: 0;
+  padding-bottom: 4px;
+}
+
+.botaoIcone {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--borda);
+  border-radius: 6px;
+  background: none;
+  color: var(--texto-suave);
+  cursor: pointer;
+
+  &:hover {
+    color: var(--texto);
+    background: var(--fundo);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--acento);
+    outline-offset: 2px;
+  }
+}
+
+.atalhos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.8125rem;
+  color: var(--texto-suave);
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--acento);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--acento);
+    outline-offset: 2px;
+  }
+}

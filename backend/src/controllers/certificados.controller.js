@@ -10,6 +10,7 @@ const {
   membroEquipeSchema,
   convidadoSchema,
   envioEmailSchema,
+  simulacaoPreviaSchema,
 } = require("../validators/certificados.validators");
 const certificadosService = require("../services/certificados.service");
 const ErroHttp = require("../utils/erroHttp");
@@ -47,7 +48,8 @@ const previa = asyncHandler(async (req, res) => {
   const tipo = tipoCertificadoSchema.parse(req.params.tipo);
   exigirTipoDestaTela(tipo);
   const dados = modeloCertificadoSchema(tipo).parse(req.body);
-  const buffer = await certificadosService.previa(req.params.edicaoId, tipo, dados);
+  const simulacao = simulacaoPreviaSchema.parse(req.body.simulacao);
+  const buffer = await certificadosService.previa(req.params.edicaoId, tipo, dados, simulacao);
   return enviarPdf(res, { buffer, nomeArquivo: "previa-certificado.pdf" }, { inline: true });
 });
 

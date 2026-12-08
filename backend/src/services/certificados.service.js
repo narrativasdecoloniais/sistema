@@ -16,6 +16,8 @@ const {
   montarItemManual,
   contaValida,
   dadosEdicao,
+  dadosAtividade,
+  INCLUDE_ATIVIDADE,
   chaveUsuario,
   chavePresenca,
   chaveCartaAceite,
@@ -344,6 +346,106 @@ function valoresExemplo(edicao, tipo, modelo) {
   };
 }
 
+// Simulação da prévia (admin): os marcadores que variam de certificado para
+// certificado e vêm de uma lista fechada da edição (atividade, modalidade,
+// área, função) — o gestor escolhe um valor real e vê como o texto fica com
+// ele. Cada grupo troca juntos os marcadores que andam juntos (a atividade
+// leva o tipo e a data).
+const MARCADORES_GRUPO = {
+  atividade: ["atividade", "tipoAtividade", "dataAtividade"],
+  atividadeApresentacao: ["atividade"],
+  modalidade: ["modalidade"],
+  area: ["area"],
+  funcaoAtuacao: ["funcao"],
+  funcaoEquipe: ["funcao"],
+};
+const GRUPOS_SIMULACAO = {
+  PRESENCA_ATIVIDADE: ["atividade"],
+  APRESENTACAO_TRABALHO: ["modalidade", "area", "atividadeApresentacao"],
+  ATUACAO_ATIVIDADE: ["funcaoAtuacao", "atividade"],
+  EQUIPE_EVENTO: ["funcaoEquipe"],
+  CARTA_ACEITE: ["modalidade", "area"],
+};
+
+function opcoesDeTexto(valores, chave) {
+  return [...new Set(valores.map((v) => (v || "").trim()).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, "pt-BR"))
+    .map((valor) => ({ rotulo: valor, valores: { [chave]: valor } }));
+}
+
+async function simulacoesDaEdicao(edicaoId, tipos) {
+  const usados = new Set(tipos.flatMap((tipo) => GRUPOS_SIMULACAO[tipo] || []));
+  if (usados.size === 0) return {};
+  const [atividades, modalidades, pessoas, equipe] = await Promise.all([
+    prisma.atividade.findMany({
+      where: { edicaoId },
+      select: { ...INCLUDE_ATIVIDADE.select, _count: { select: { trabalhosApresentados: true } } },
+      orderBy: [{ inicioAtividade: "asc" }, { nome: "asc" }],
+    }),
+    prisma.modalidadeSubmissao.findMany({
+      where: { edicaoId },
+      select: { nome: true, areas: { select: { titulo: true } } },
+    }),
+    prisma.atividadePessoa.findMany({
+      where: { atividade: { edicaoId } },
+      select: { tipoParticipacao: { select: { nome: true } } },
+    }),
+    prisma.membroEquipe.findMany({ where: { edicaoId }, select: { funcao: true } }),
+  ]);
+
+  const opcaoAtividade = (a) => {
+    const valores = dadosAtividade(a);
+    return {
+      rotulo: [valores.tipoAtividade, a.nome].filter(Boolean).join(" — "),
+      valores,
+    };
+  };
+  const definicoes = {
+    atividade: () => ({
+      rotulo: "Atividade",
+      opcoes: atividades.map(opcaoAtividade),
+    }),
+    atividadeApresentacao: () => ({
+      rotulo: "Atividade de apresentação",
+      opcoes: atividades
+        .filter((a) => a._count.trabalhosApresentados > 0)
+        .map((a) => ({ rotulo: a.nome, valores: { atividade: a.nome } })),
+    }),
+    modalidade: () => ({
+      rotulo: "Modalidade",
+      opcoes: opcoesDeTexto(modalidades.map((m) => m.nome), "modalidade"),
+    }),
+    area: () => ({
+      rotulo: "Área temática",
+      opcoes: opcoesDeTexto(modalidades.flatMap((m) => m.areas.map((a) => a.titulo)), "area"),
+    }),
+    funcaoAtuacao: () => ({
+      rotulo: "Função",
+      opcoes: opcoesDeTexto(pessoas.map((p) => p.tipoParticipacao?.nome), "funcao"),
+    }),
+    funcaoEquipe: () => ({
+      rotulo: "Função",
+      opcoes: opcoesDeTexto(equipe.map((m) => m.funcao), "funcao"),
+    }),
+  };
+  const montados = Object.fromEntries(
+    [...usados].map((chave) => [chave, { chave, marcadores: MARCADORES_GRUPO[chave], ...definicoes[chave]() }])
+  );
+  return Object.fromEntries(
+    tipos.map((tipo) => [
+      tipo,
+      (GRUPOS_SIMULACAO[tipo] || []).map((chave) => montados[chave]).filter((grupo) => grupo.opcoes.length > 0),
+    ])
+  );
+}
+
+// Na prévia em PDF, só os marcadores simuláveis do tipo podem ser trocados.
+function valoresSimulados(tipo, simulacao) {
+  if (!simulacao) return {};
+  const permitidos = new Set((GRUPOS_SIMULACAO[tipo] || []).flatMap((chave) => MARCADORES_GRUPO[chave]));
+  return Object.fromEntries(Object.entries(simulacao).filter(([chave]) => permitidos.has(chave)));
+}
+
 function valoresDoCertificado(certificado, modelo) {
   const carga = cargaHorariaDe(modelo, certificado.dados);
   return {
@@ -379,7 +481,7 @@ function situacaoEmail(certificado) {
 
 async function listar(edicaoId) {
   const edicao = await buscarEdicao(edicaoId);
-  const [modelos, certificados, elegiveisPorTipo, atividades, equipe, convidados] = await Promise.all([
+  const [modelos, certificados, elegiveisPorTipo, simulacoes, atividades, equipe, convidados] = await Promise.all([
     modelosDaEdicao(edicaoId),
     prisma.certificado.findMany({
       where: { edicaoId, tipo: { in: TIPOS_TELA_CERTIFICADOS } },
@@ -401,6 +503,7 @@ async function listar(edicaoId) {
       orderBy: { emitidoEm: "desc" },
     }),
     Promise.all(TIPOS_TELA_CERTIFICADOS.map((tipo) => listarElegiveis(prisma, edicao, tipo))),
+    simulacoesDaEdicao(edicaoId, TIPOS_TELA_CERTIFICADOS),
     // Pra inclusão manual de presença.
     prisma.atividade.findMany({ where: { edicaoId }, select: { id: true, nome: true }, orderBy: { nome: "asc" } }),
     listarEquipe(edicaoId),
@@ -437,6 +540,7 @@ async function listar(edicaoId) {
     modelos: Object.fromEntries(TIPOS_TELA_CERTIFICADOS.map((tipo) => [tipo, projetarModelo(modelos[tipo])])),
     marcadores: MARCADORES_POR_TIPO,
     exemplos: Object.fromEntries(TIPOS_TELA_CERTIFICADOS.map((tipo) => [tipo, valoresExemplo(edicao, tipo, modelos[tipo])])),
+    simulacoes,
     resumo,
     equipe,
     convidados,
@@ -545,7 +649,7 @@ function modeloSemMeta(modelo) {
 }
 
 // PDF de exemplo com o modelo ainda não salvo (o que está no formulário).
-async function previa(edicaoId, tipo, corpo) {
+async function previa(edicaoId, tipo, corpo, simulacao = null) {
   exigirTipo(tipo);
   const edicao = await buscarEdicao(edicaoId);
   const atual = await modeloDoTipo(edicaoId, tipo);
@@ -560,7 +664,7 @@ async function previa(edicaoId, tipo, corpo) {
   }
 
   const modelo = { ...atual, ...corpo, texto: sanitizarTextoCertificado(corpo.texto) };
-  const valores = valoresExemplo(edicao, tipo, modelo);
+  const valores = { ...valoresExemplo(edicao, tipo, modelo), ...valoresSimulados(tipo, simulacao) };
   return gerarPdfCertificado({
     modelo,
     valores,
@@ -1044,6 +1148,7 @@ async function listarCartasAceite(edicaoId) {
     modelo: projetarModelo(modelo),
     marcadores: MARCADORES_POR_TIPO.CARTA_ACEITE,
     exemplo: valoresExemplo(edicao, "CARTA_ACEITE", modelo),
+    simulacoes: (await simulacoesDaEdicao(edicao.id, ["CARTA_ACEITE"])).CARTA_ACEITE,
     resumo: {
       elegiveis: chavesElegiveis.size,
       novas: [...chavesElegiveis].filter((chave) => !chavesEmitidas.has(chave)).length,
@@ -1425,6 +1530,7 @@ module.exports = {
   listar,
   salvarModelo,
   previa,
+  simulacoesDaEdicao,
   TIPOS_TELA_CERTIFICADOS,
   TIPOS_CARTA,
   TIPOS_DECLARACAO_MONITORIA,
