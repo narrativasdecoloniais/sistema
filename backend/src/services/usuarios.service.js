@@ -266,12 +266,62 @@ async function atualizarPerfil(id, dados) {
     }
   }
 
-  const usuario = await prisma.usuario.update({
-    where: { id },
-    data: camposParaSalvar,
-    select: CAMPOS_PUBLICOS,
+  const nomeAnterior =
+    typeof dados.nome === "string" ? (await prisma.usuario.findUnique({ where: { id }, select: { nome: true } }))?.nome : null;
+
+  const usuario = await prisma.$transaction(async (tx) => {
+    const atualizado = await tx.usuario.update({
+      where: { id },
+      data: camposParaSalvar,
+      select: CAMPOS_PUBLICOS,
+    });
+    if (nomeAnterior && nomeAnterior !== atualizado.nome) {
+      await atualizarNomeNosCertificados(tx, id, nomeAnterior, atualizado.nome);
+    }
+    return atualizado;
   });
   return anexarUrlFoto(usuario);
+}
+
+const escaparRegex = (texto) => texto.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// O certificado guarda uma cópia do nome (Certificado.dados). Quando a pessoa
+// muda o nome no perfil, a cópia acompanha — o código de validação não muda.
+// Cobre os certificados que usam o nome da conta (participação, presença,
+// apresentação, avaliador, monitor e carta de aceite) e as listas de autores
+// dos trabalhos em que ela consta. Atuação em atividade e equipe do evento
+// usam o nome cadastrado pela organização, e não o da conta: ficam como estão.
+async function atualizarNomeNosCertificados(tx, usuarioId, nomeAnterior, nomeNovo) {
+  const TIPOS_DA_CONTA = ["PARTICIPACAO_EVENTO", "PRESENCA_ATIVIDADE", "APRESENTACAO_TRABALHO", "AVALIADOR", "MONITOR", "CARTA_ACEITE"];
+  const proprios = await tx.certificado.findMany({
+    where: {
+      tipo: { in: TIPOS_DA_CONTA },
+      OR: [{ usuarioId }, { submissaoAutor: { usuarioId } }],
+    },
+    select: { id: true, dados: true },
+  });
+  for (const c of proprios) {
+    await tx.certificado.update({ where: { id: c.id }, data: { dados: { ...c.dados, nome: nomeNovo } } });
+  }
+
+  // Listas de autores ({{autores}}) dos certificados dos trabalhos dela.
+  const autorias = await tx.submissaoAutor.findMany({ where: { usuarioId }, select: { submissaoId: true } });
+  if (autorias.length === 0) return;
+  const regex = new RegExp(`(?<![\\p{L}\\p{N}])${escaparRegex(nomeAnterior)}(?![\\p{L}\\p{N}])`, "gu");
+  const dosTrabalhos = await tx.certificado.findMany({
+    where: {
+      tipo: { in: ["APRESENTACAO_TRABALHO", "CARTA_ACEITE"] },
+      submissaoAutor: { submissaoId: { in: autorias.map((a) => a.submissaoId) } },
+    },
+    select: { id: true, dados: true },
+  });
+  for (const c of dosTrabalhos) {
+    if (typeof c.dados?.autores !== "string") continue;
+    const autores = c.dados.autores.replace(regex, nomeNovo);
+    if (autores !== c.dados.autores) {
+      await tx.certificado.update({ where: { id: c.id }, data: { dados: { ...c.dados, autores } } });
+    }
+  }
 }
 
 // Também confirma o e-mail: quem chega aqui pelo "esqueci minha senha" clicou
