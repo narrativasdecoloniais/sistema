@@ -18,6 +18,7 @@ router.post("/", monitoriaController.incluir);
 // Lista de presença dos monitores (rotas fixas antes de /:id).
 router.get("/presenca", monitoriaController.listarPresenca);
 router.put("/presenca/conferencia", monitoriaController.conferirPresenca);
+router.put("/presenca/decisao", monitoriaController.decidirPresenca);
 router.post("/presenca/manual", monitoriaController.registrarPresencaManual);
 router.delete("/presenca/:id", monitoriaController.removerPresenca);
 router.post("/status-em-lote", monitoriaController.definirStatusEmLote);

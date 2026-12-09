@@ -7,8 +7,9 @@ const { hojeIngenuo } = require("../utils/horarioBrasilia");
 // entradas por dia, só dentro do raio do local definido pela coordenação
 // (Edicao.latitude/longitude/raioPresencaMonitoria*). A distância é sempre
 // calculada aqui — o cliente só manda as coordenadas lidas. A coordenação
-// confere por monitor e dia (ConferenciaPresencaMonitoria); com a presença
-// configurada, só dias validados contam para o certificado de monitor.
+// confere por monitor e dia (ConferenciaPresencaMonitoria) e decide, por
+// monitor, se a presença foi cumprida (InscricaoMonitoria.presencaCumprida),
+// o que decide o certificado de monitor quando a presença está configurada.
 
 const MAX_ENTRADAS_POR_DIA = 2;
 const CAMPOS_EDICAO = {
@@ -155,7 +156,21 @@ async function registrar(usuarioId, edicaoId, corpo) {
 // Coordenação
 // ---------------------------------------------------------------------------
 
-// Uma linha por monitor × dia com entrada ou conferência.
+// Dias do evento (dataInicio a dataFim), "AAAA-MM-DD".
+function diasDoEvento(edicao) {
+  if (!edicao.dataInicio) return [];
+  const dias = [];
+  const atual = new Date(`${diaIso(edicao.dataInicio)}T00:00:00.000Z`);
+  const fim = new Date(`${diaIso(edicao.dataFim || edicao.dataInicio)}T00:00:00.000Z`);
+  while (atual <= fim && dias.length < 60) {
+    dias.push(atual.toISOString().slice(0, 10));
+    atual.setUTCDate(atual.getUTCDate() + 1);
+  }
+  return dias;
+}
+
+// Um cartão por monitor SELECIONADO, com cada dia do evento (mais algum dia
+// fora dele que tenha entrada lançada) e a decisão da coordenação.
 async function listar(edicaoId) {
   const edicao = await buscarEdicao(edicaoId);
   const [presencas, conferencias, selecionados] = await Promise.all([
@@ -163,59 +178,79 @@ async function listar(edicaoId) {
     prisma.conferenciaPresencaMonitoria.findMany({ where: { edicaoId } }),
     prisma.inscricaoMonitoria.findMany({
       where: { edicaoId, status: "SELECIONADO" },
-      select: { id: true, usuario: { select: { nome: true, email: true } } },
+      select: {
+        id: true,
+        presencaCumprida: true,
+        presencaDecididaEm: true,
+        usuario: { select: { nome: true, email: true } },
+      },
     }),
   ]);
-  const monitores = new Map(selecionados.map((i) => [i.id, i.usuario]));
-  const linhas = new Map();
-  const linha = (inscricaoId, dia) => {
-    const chave = `${inscricaoId}|${dia}`;
-    if (!linhas.has(chave)) {
-      const usuario = monitores.get(inscricaoId);
-      linhas.set(chave, {
-        chave,
-        inscricaoId,
-        dia,
-        nome: usuario?.nome || "—",
-        email: usuario?.email || "",
-        entradas: [],
-        validado: null,
-        observacao: null,
-      });
-    }
-    return linhas.get(chave);
-  };
-  for (const p of presencas) linha(p.inscricaoMonitoriaId, p.dia).entradas.push(projetarEntrada(p));
-  for (const c of conferencias) {
-    const l = linha(c.inscricaoMonitoriaId, c.dia);
-    l.validado = c.validado;
-    l.observacao = c.observacao;
-  }
-  const ordenadas = [...linhas.values()]
-    .filter((l) => monitores.has(l.inscricaoId))
-    .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR") || a.dia.localeCompare(b.dia));
+  const ids = new Set(selecionados.map((i) => i.id));
+  const dias = new Set(diasDoEvento(edicao));
+  for (const p of presencas) if (ids.has(p.inscricaoMonitoriaId)) dias.add(p.dia);
+  for (const c of conferencias) if (ids.has(c.inscricaoMonitoriaId)) dias.add(c.dia);
+  const listaDias = [...dias].sort();
 
-  // Resumo por monitor (inclui quem não registrou nada).
-  const diasValidados = new Map();
-  for (const c of conferencias) if (c.validado) diasValidados.set(c.inscricaoMonitoriaId, (diasValidados.get(c.inscricaoMonitoriaId) || 0) + 1);
-  const resumo = selecionados
-    .map((i) => ({
-      inscricaoId: i.id,
-      nome: i.usuario.nome,
-      email: i.usuario.email,
-      diasComEntrada: new Set(presencas.filter((p) => p.inscricaoMonitoriaId === i.id).map((p) => p.dia)).size,
-      diasValidados: diasValidados.get(i.id) || 0,
-    }))
-    .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+  const porMonitor = new Map(
+    selecionados.map((i) => [
+      i.id,
+      {
+        inscricaoId: i.id,
+        nome: i.usuario.nome,
+        email: i.usuario.email,
+        presencaCumprida: i.presencaCumprida,
+        presencaDecididaEm: i.presencaDecididaEm,
+        dias: Object.fromEntries(listaDias.map((dia) => [dia, { entradas: [], validado: null, observacao: null }])),
+      },
+    ])
+  );
+  for (const p of presencas) porMonitor.get(p.inscricaoMonitoriaId)?.dias[p.dia].entradas.push(projetarEntrada(p));
+  for (const c of conferencias) {
+    const dia = porMonitor.get(c.inscricaoMonitoriaId)?.dias[c.dia];
+    if (dia) Object.assign(dia, { validado: c.validado, observacao: c.observacao });
+  }
 
   return {
     configurada: presencaConfigurada(edicao),
     latitude: edicao.latitudePresencaMonitoria,
     longitude: edicao.longitudePresencaMonitoria,
     raioM: edicao.raioPresencaMonitoriaM,
-    linhas: ordenadas,
-    resumo,
+    maximoPorDia: MAX_ENTRADAS_POR_DIA,
+    dias: listaDias,
+    monitores: [...porMonitor.values()].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")),
   };
+}
+
+// Decisão da coordenação sobre a presença de cada monitor (true = cumpriu,
+// false = não cumpriu, null = volta para "a decidir"). Com `validarDias`,
+// todos os dias do evento ficam validados junto — o "Confirmar presença
+// completa", que vale mesmo para o dia sem check-in.
+async function decidir(edicaoId, inscricaoIds, cumprida, validarDias, autorId) {
+  const edicao = await buscarEdicao(edicaoId);
+  const dias = validarDias ? diasDoEvento(edicao) : [];
+  if (validarDias && dias.length === 0) throw new ErroHttp(409, "Defina as datas do evento para validar os dias.");
+  await prisma.$transaction(async (tx) => {
+    const encontrados = await tx.inscricaoMonitoria.count({ where: { id: { in: inscricaoIds }, edicaoId, status: "SELECIONADO" } });
+    if (encontrados !== inscricaoIds.length) throw new ErroHttp(404, "Monitor(a) selecionado(a) não encontrado(a).");
+    await tx.inscricaoMonitoria.updateMany({
+      where: { id: { in: inscricaoIds } },
+      data: {
+        presencaCumprida: cumprida,
+        presencaDecididaEm: cumprida == null ? null : new Date(),
+        presencaDecididaPorId: cumprida == null ? null : autorId,
+      },
+    });
+    for (const inscricaoId of inscricaoIds) {
+      for (const dia of dias) {
+        await tx.conferenciaPresencaMonitoria.upsert({
+          where: { inscricaoMonitoriaId_dia: { inscricaoMonitoriaId: inscricaoId, dia } },
+          create: { inscricaoMonitoriaId: inscricaoId, edicaoId, dia, validado: true, conferidoPorId: autorId },
+          update: { validado: true, conferidoPorId: autorId, conferidoEm: new Date() },
+        });
+      }
+    }
+  }, { timeout: 30000 });
 }
 
 async function inscricaoSelecionadaDaEdicao(edicaoId, inscricaoId, db = prisma) {
@@ -224,10 +259,15 @@ async function inscricaoSelecionadaDaEdicao(edicaoId, inscricaoId, db = prisma) 
   return inscricao;
 }
 
+// validado null apaga a conferência (o dia volta para "a conferir").
 async function conferir(edicaoId, itens, validado, observacao, autorId) {
   await prisma.$transaction(async (tx) => {
     for (const { inscricaoId, dia } of itens) {
       await inscricaoSelecionadaDaEdicao(edicaoId, inscricaoId, tx);
+      if (validado == null) {
+        await tx.conferenciaPresencaMonitoria.deleteMany({ where: { inscricaoMonitoriaId: inscricaoId, dia } });
+        continue;
+      }
       await tx.conferenciaPresencaMonitoria.upsert({
         where: { inscricaoMonitoriaId_dia: { inscricaoMonitoriaId: inscricaoId, dia } },
         create: { inscricaoMonitoriaId: inscricaoId, edicaoId, dia, validado, observacao: observacao ?? null, conferidoPorId: autorId },
@@ -270,6 +310,8 @@ module.exports = {
   registrar,
   listar,
   conferir,
+  decidir,
+  diasDoEvento,
   registrarManual,
   remover,
   formatarDiasValidados,

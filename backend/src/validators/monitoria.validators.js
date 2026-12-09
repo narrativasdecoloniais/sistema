@@ -255,8 +255,14 @@ const DIA = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Dia inválido");
 
 const conferenciaPresencaSchema = z.object({
   itens: z.array(z.object({ inscricaoId: z.string().uuid(), dia: DIA })).min(1, "Selecione ao menos um dia").max(500),
-  validado: z.boolean(),
+  validado: z.boolean().nullable(),
   observacao: z.string().trim().max(500, "Use no máximo 500 caracteres").nullish(),
+});
+
+const decisaoPresencaSchema = z.object({
+  inscricaoIds: z.array(z.string().uuid()).min(1, "Selecione ao menos um monitor").max(500),
+  presencaCumprida: z.boolean().nullable(),
+  validarDias: z.boolean().default(false),
 });
 
 const presencaManualSchema = z.object({
@@ -267,6 +273,7 @@ const presencaManualSchema = z.object({
 
 module.exports = {
   conferenciaPresencaSchema,
+  decisaoPresencaSchema,
   presencaManualSchema,
   criarInscricaoMonitoriaSchema,
   criarInclusaoMonitorSchema,

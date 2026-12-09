@@ -1,0 +1,367 @@
+// Aba Presença da Monitoria: um cartão por monitor, com os dias do evento em
+// colunas (conferência do dia no topo, as entradas embaixo) e a decisão.
+
+.topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-bottom: 20px;
+}
+
+.textoTopo {
+  flex: 1 1 320px;
+
+  p {
+    margin: 0;
+    color: var(--texto-suave);
+    line-height: 1.5;
+  }
+}
+
+.contagem {
+  margin-top: 6px !important;
+  color: var(--texto) !important;
+  font-weight: 500;
+}
+
+.filtros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+}
+
+.busca {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 260px;
+  max-width: 420px;
+  padding: 0 12px;
+  border: 1px solid var(--borda);
+  border-radius: 6px;
+  background: var(--superficie);
+  color: var(--texto-suave);
+
+  input {
+    flex: 1;
+    min-width: 0;
+    padding: 10px 0;
+    border: 0;
+    background: none;
+    color: var(--texto);
+    font: inherit;
+    outline: none;
+  }
+
+  &:focus-within {
+    border-color: var(--acento);
+  }
+}
+
+.seletor {
+  padding: 10px 12px;
+  border: 1px solid var(--borda);
+  border-radius: 6px;
+  background: var(--superficie);
+  color: var(--texto);
+  font: inherit;
+}
+
+.marcarTodos {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+  color: var(--texto-suave);
+  cursor: pointer;
+
+  input {
+    accent-color: var(--acento);
+  }
+}
+
+.lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cartao {
+  display: grid;
+  grid-template-columns: minmax(200px, 260px) minmax(0, 1fr) 220px;
+  gap: 16px 24px;
+  align-items: start;
+  padding: 16px 20px;
+  border: 1px solid var(--borda);
+  border-radius: 6px;
+  background: var(--superficie);
+}
+
+.cartaoSelecionado {
+  border-color: var(--acento);
+}
+
+.identificacao {
+  display: flex;
+  gap: 12px;
+  min-width: 0;
+
+  p {
+    margin: 0;
+  }
+}
+
+.caixa {
+  margin-top: 3px;
+  accent-color: var(--acento);
+  cursor: pointer;
+}
+
+.nome {
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.email {
+  font-size: 0.875rem;
+  color: var(--texto-suave);
+  overflow-wrap: anywhere;
+}
+
+.apoio {
+  margin-top: 6px !important;
+  font-size: 0.8125rem;
+  color: var(--texto-suave);
+}
+
+.dias {
+  display: grid;
+  grid-template-columns: repeat(var(--colunas, 4), minmax(88px, 1fr));
+  gap: 8px;
+  overflow-x: auto;
+}
+
+.dia {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cabecalhoDia {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 4px 6px;
+  border: 0;
+  border-bottom: 1px solid var(--borda);
+  background: none;
+  color: var(--texto-suave);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    color: var(--texto);
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: progress;
+  }
+}
+
+.validado {
+  color: var(--sucesso);
+  border-bottom-color: var(--sucesso);
+}
+
+.naoValidado {
+  color: var(--erro);
+  border-bottom-color: var(--erro);
+}
+
+.slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 44px;
+  padding: 4px 8px;
+  border: 1px solid var(--borda);
+  border-radius: 4px;
+  background: var(--fundo);
+
+  &:hover .remover,
+  &:focus-within .remover {
+    opacity: 1;
+  }
+}
+
+.slotVazio {
+  align-items: center;
+  border-style: dashed;
+  background: none;
+  color: var(--texto-suave);
+  cursor: pointer;
+  opacity: 0.6;
+
+  &:hover {
+    opacity: 1;
+    color: var(--acento);
+    border-color: var(--acento);
+  }
+}
+
+.hora {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.origem {
+  font-size: 0.75rem;
+  color: var(--texto-suave);
+}
+
+.remover {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: inline-flex;
+  padding: 2px;
+  border: 0;
+  background: none;
+  color: var(--texto-suave);
+  cursor: pointer;
+  opacity: 0;
+
+  &:hover {
+    color: var(--erro);
+  }
+
+  // Sem hover no toque: o botão fica sempre visível.
+  @media (hover: none) {
+    opacity: 1;
+  }
+}
+
+.decisao {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.situacao {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-weight: 600;
+  color: var(--texto-suave);
+}
+
+.situacaoCUMPRIU {
+  color: var(--sucesso);
+}
+
+.situacaoNAO_CUMPRIU {
+  color: var(--erro);
+}
+
+.botoesDecisao {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  button {
+    width: 100%;
+  }
+}
+
+.desfazer {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--texto-suave);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    color: var(--texto);
+    text-decoration: underline;
+  }
+}
+
+.formManual {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+
+  .seletor {
+    width: 100%;
+  }
+}
+
+.rotuloManual {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 0.875rem;
+}
+
+@media (max-width: 1100px) {
+  .cartao {
+    grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
+  }
+
+  .decisao {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .botoesDecisao {
+    flex-direction: row;
+    flex-wrap: wrap;
+
+    button {
+      width: auto;
+    }
+  }
+}
+
+@media (max-width: 720px) {
+  .cartao {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 14px;
+  }
+
+  .busca {
+    max-width: none;
+  }
+
+  .seletor {
+    flex: 1 1 160px;
+  }
+
+  .botoesDecisao,
+  .botoesDecisao button {
+    width: 100%;
+  }
+}

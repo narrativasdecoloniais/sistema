@@ -134,6 +134,12 @@ export function conferirPresencaMonitoria(edicaoId, itens, validado, observacao)
   return apiClient.put(`/edicoes/${edicaoId}/monitoria/presenca/conferencia`, { itens, validado, observacao });
 }
 
+// presencaCumprida: true (cumpriu), false (não cumpriu) ou null (a decidir);
+// validarDias valida junto todos os dias do evento.
+export function decidirPresencaMonitoria(edicaoId, inscricaoIds, presencaCumprida, validarDias = false) {
+  return apiClient.put(`/edicoes/${edicaoId}/monitoria/presenca/decisao`, { inscricaoIds, presencaCumprida, validarDias });
+}
+
 export function registrarEntradaManualMonitoria(edicaoId, dados) {
   return apiClient.post(`/edicoes/${edicaoId}/monitoria/presenca/manual`, dados);
 }

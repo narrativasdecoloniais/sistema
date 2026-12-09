@@ -252,20 +252,36 @@ function itemAvaliador(edicao, usuario, vinculo) {
   };
 }
 
-// Com a presença configurada na edição, só entra quem tem ao menos um dia
-// validado pela coordenação (e os dias validados vão no marcador
-// {{diasPresenca}}); sem configuração vale a regra antiga (todo SELECIONADO).
+// Com a presença configurada na edição, vale a decisão da coordenação por
+// monitor (InscricaoMonitoria.presencaCumprida): "cumpriu" entra, "não
+// cumpriu" fica de fora e, ainda a decidir, entra quem tem ao menos um dia
+// validado (a regra de antes da decisão). Os dias validados vão no marcador
+// {{diasPresenca}} — aprovado sem nenhum dia validado, valem todos os dias do
+// evento. Sem configuração vale a regra antiga (todo SELECIONADO).
 async function monitor(db, edicao) {
   const config = await db.edicao.findUnique({
     where: { id: edicao.id },
-    select: { latitudePresencaMonitoria: true, longitudePresencaMonitoria: true, raioPresencaMonitoriaM: true },
+    select: {
+      dataInicio: true,
+      dataFim: true,
+      latitudePresencaMonitoria: true,
+      longitudePresencaMonitoria: true,
+      raioPresencaMonitoriaM: true,
+    },
   });
   const comPresenca = presencaMonitoriaService.presencaConfigurada(config || {});
   const inscricoes = await db.inscricaoMonitoria.findMany({
     where: {
       edicaoId: edicao.id,
       status: "SELECIONADO",
-      ...(comPresenca ? { conferenciasPresenca: { some: { validado: true } } } : {}),
+      ...(comPresenca
+        ? {
+            OR: [
+              { presencaCumprida: true },
+              { presencaCumprida: null, conferenciasPresenca: { some: { validado: true } } },
+            ],
+          }
+        : {}),
     },
     select: {
       funcoes: true,
@@ -278,7 +294,8 @@ async function monitor(db, edicao) {
     .map((i) => {
       const item = itemMonitor(edicao, i.usuario, i.funcoes);
       if (comPresenca) {
-        const dias = i.conferenciasPresenca.map((c) => c.dia);
+        let dias = i.conferenciasPresenca.map((c) => c.dia);
+        if (dias.length === 0) dias = presencaMonitoriaService.diasDoEvento(config);
         item.dados.diasPresenca = presencaMonitoriaService.formatarDiasValidados(dias);
         item.dados.quantidadeDiasPresenca = String(dias.length);
       }

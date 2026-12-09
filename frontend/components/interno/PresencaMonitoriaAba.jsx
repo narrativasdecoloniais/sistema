@@ -1,72 +1,85 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { CheckCheck, Plus, Trash2, XCircle } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Check, CheckCheck, CircleDashed, Plus, Search, Trash2, Undo2, X, XCircle } from "lucide-react";
 import Botao from "@/components/forms/Botao";
 import Modal from "./Modal";
 import ModalConfirmacao from "./ModalConfirmacao";
 import CampoTexto from "./CampoTexto";
-import CabecalhoTabela, { CelulaSelecao, LinhaSemResultado } from "./CabecalhoTabela";
 import BotaoExportarTabela, { BotaoAcaoTabela } from "./BotaoExportarTabela";
 import useSelecaoLinhas from "./useSelecaoLinhas";
-import useTabela from "./useTabela";
+import useTabela, { normalizarTexto } from "./useTabela";
 import { useToast } from "./ToastProvider";
 import {
   listarPresencaMonitoria,
   conferirPresencaMonitoria,
+  decidirPresencaMonitoria,
   registrarEntradaManualMonitoria,
   removerEntradaMonitoria,
   formatarDiaPresenca,
   horaBrasiliaDe,
 } from "@/lib/monitoria";
 import styles from "./AvaliacaoSubmissoesPainel.module.scss";
-import estilos from "./MonitoriaPainel.module.scss";
+import estilos from "./PresencaMonitoriaAba.module.scss";
 
-const SITUACOES = [
-  { valor: "VALIDADO", rotulo: "Validado" },
-  { valor: "NAO_VALIDADO", rotulo: "Não validado" },
-  { valor: "PENDENTE", rotulo: "A conferir" },
+const DECISOES = [
+  { valor: "A_DECIDIR", rotulo: "A decidir" },
+  { valor: "CUMPRIU", rotulo: "Cumpriu" },
+  { valor: "NAO_CUMPRIU", rotulo: "Não cumpriu" },
 ];
 
-function situacaoDe(linha) {
-  return linha.validado === true ? "VALIDADO" : linha.validado === false ? "NAO_VALIDADO" : "PENDENTE";
+const CHECKINS = [
+  { valor: "COMPLETO", rotulo: "Completos" },
+  { valor: "INCOMPLETO", rotulo: "Incompletos" },
+  { valor: "SEM", rotulo: "Sem check-in" },
+];
+
+// Ciclo do clique no dia: a conferir → validado → não validado → a conferir.
+const PROXIMA_CONFERENCIA = { null: true, true: false, false: null };
+
+function decisaoDe(monitor) {
+  if (monitor.presencaCumprida === true) return "CUMPRIU";
+  if (monitor.presencaCumprida === false) return "NAO_CUMPRIU";
+  return "A_DECIDIR";
+}
+
+const rotuloDe = (lista, valor) => lista.find((item) => item.valor === valor)?.rotulo || "";
+
+function diaCurto(dia) {
+  const semana = new Date(`${dia}T12:00:00Z`)
+    .toLocaleDateString("pt-BR", { weekday: "short", timeZone: "UTC" })
+    .replace(".", "");
+  return `${semana} ${formatarDiaPresenca(dia).slice(0, 5)}`;
 }
 
 function textoEntrada(entrada) {
-  if (!entrada) return "";
-  const distancia = entrada.origem === "EQUIPE" ? "equipe" : `${Math.round(entrada.distanciaM)} m`;
-  return `${horaBrasiliaDe(entrada.registradoEm)} (${distancia})`;
+  const origem = entrada.origem === "EQUIPE" ? "lançada pela equipe" : `a ${Math.round(entrada.distanciaM)} m`;
+  return `${horaBrasiliaDe(entrada.registradoEm)} (${origem})`;
 }
 
-const COLUNAS = [
-  { chave: "nome", rotulo: "Monitor(a)", valor: (l) => l.nome },
-  { chave: "email", rotulo: "E-mail", valor: (l) => l.email },
-  { chave: "dia", rotulo: "Dia", valor: (l) => l.dia, texto: (l) => formatarDiaPresenca(l.dia) },
-  { chave: "entrada1", rotulo: "1ª entrada", valor: (l) => textoEntrada(l.entradas[0]) || null },
-  { chave: "entrada2", rotulo: "2ª entrada", valor: (l) => textoEntrada(l.entradas[1]) || null },
-  {
-    chave: "situacao",
-    rotulo: "Conferência",
-    valor: situacaoDe,
-    filtro: "select",
-    opcoes: SITUACOES,
-    exportar: (l) => SITUACOES.find((s) => s.valor === situacaoDe(l)).rotulo,
-  },
-  { chave: "observacao", rotulo: "Observação", valor: (l) => l.observacao || null },
-];
+function textoConferencia(validado) {
+  if (validado === true) return "validado";
+  if (validado === false) return "não validado";
+  return "a conferir";
+}
 
-const idLinha = (linha) => linha.chave;
+const casaBusca = (monitor, termo) => normalizarTexto(`${monitor.nome} ${monitor.email}`).includes(normalizarTexto(termo));
+const idMonitor = (monitor) => monitor.inscricaoId;
 
-// Lista de presença dos monitores (seção MONITORIA): uma linha por monitor e
-// dia, com as entradas registradas no local, a conferência da coordenação
-// (que decide o certificado) e o lançamento manual para quem não conseguiu
-// registrar pelo celular.
+// Lista de presença dos monitores (seção MONITORIA): um cartão por monitor
+// com cada dia do evento em coluna e as duas entradas do dia. A coordenação
+// confere os dias (clique no dia) e decide por monitor se a presença foi
+// cumprida — a decisão vale mais que os check-ins e é ela que libera o
+// certificado. "Confirmar presença completa" aprova e valida todos os dias de
+// uma vez, inclusive o dia em que o monitor esqueceu de registrar.
 export default function PresencaMonitoriaAba({ edicaoId }) {
   const { notificar } = useToast();
   const [dados, setDados] = useState(null);
   const [erroCarga, setErroCarga] = useState(false);
+  const [ocupado, setOcupado] = useState(null);
   const [removendo, setRemovendo] = useState(null);
   const [manual, setManual] = useState(null);
+  const [emLote, setEmLote] = useState(null);
   const [salvando, setSalvando] = useState(false);
 
   const recarregar = useCallback(async () => {
@@ -82,38 +95,92 @@ export default function PresencaMonitoriaAba({ edicaoId }) {
     recarregar();
   }, [recarregar]);
 
-  const linhas = dados?.linhas || [];
-  const tabela = useTabela(linhas, COLUNAS);
-  const selecao = useSelecaoLinhas(tabela, idLinha);
-  const selecionadas = linhas.filter((l) => selecao.estaSelecionado(l.chave));
+  const dias = useMemo(() => dados?.dias || [], [dados]);
+  const maximo = dados?.maximoPorDia || 2;
+  const monitores = useMemo(() => dados?.monitores || [], [dados]);
 
-  async function conferir(itens, validado) {
+  const checkinDe = useCallback(
+    (monitor) => {
+      const quantidades = dias.map((dia) => monitor.dias[dia].entradas.length);
+      if (quantidades.every((q) => q === 0)) return "SEM";
+      return quantidades.every((q) => q >= maximo) ? "COMPLETO" : "INCOMPLETO";
+    },
+    [dias, maximo]
+  );
+
+  const colunas = useMemo(
+    () => [
+      { chave: "nome", rotulo: "Monitor(a)", valor: (m) => m.nome },
+      { chave: "email", rotulo: "E-mail", valor: (m) => m.email },
+      ...dias.map((dia) => ({
+        chave: `dia-${dia}`,
+        rotulo: formatarDiaPresenca(dia),
+        valor: (m) => m.dias[dia].entradas.length,
+        exportar: (m) => {
+          const { entradas, validado } = m.dias[dia];
+          const horas = entradas.map((e) => horaBrasiliaDe(e.registradoEm)).join(", ") || "sem check-in";
+          return `${horas} · ${textoConferencia(validado)}`;
+        },
+      })),
+      { chave: "checkin", rotulo: "Check-ins", valor: checkinDe, filtro: "select", opcoes: CHECKINS, exportar: (m) => rotuloDe(CHECKINS, checkinDe(m)) },
+      { chave: "decisao", rotulo: "Decisão", valor: decisaoDe, filtro: "select", opcoes: DECISOES, exportar: (m) => rotuloDe(DECISOES, decisaoDe(m)) },
+    ],
+    [dias, checkinDe]
+  );
+
+  const tabela = useTabela(monitores, colunas, { busca: casaBusca });
+  const selecao = useSelecaoLinhas(tabela, idMonitor);
+  const selecionados = tabela.linhasVisiveis.filter((m) => selecao.estaSelecionado(m.inscricaoId));
+
+  const contagem = useMemo(() => {
+    const total = { A_DECIDIR: 0, CUMPRIU: 0, NAO_CUMPRIU: 0 };
+    monitores.forEach((m) => (total[decisaoDe(m)] += 1));
+    return total;
+  }, [monitores]);
+
+  async function executar(chave, acao) {
+    setOcupado(chave);
     try {
-      const resposta = await conferirPresencaMonitoria(
-        edicaoId,
-        itens.map((l) => ({ inscricaoId: l.inscricaoId, dia: l.dia })),
-        validado
-      );
+      const resposta = await acao();
       notificar(resposta.mensagem);
-      selecao.limpar();
       await recarregar();
+      return true;
     } catch (erro) {
       notificar(erro.message, "erro");
+      return false;
+    } finally {
+      setOcupado(null);
+    }
+  }
+
+  function decidir(ids, presencaCumprida, validarDias = false) {
+    return executar(`decisao-${ids.join(",")}`, () => decidirPresencaMonitoria(edicaoId, ids, presencaCumprida, validarDias));
+  }
+
+  function alternarDia(monitor, dia) {
+    const atual = monitor.dias[dia].validado;
+    return executar(`dia-${monitor.inscricaoId}-${dia}`, () =>
+      conferirPresencaMonitoria(edicaoId, [{ inscricaoId: monitor.inscricaoId, dia }], PROXIMA_CONFERENCIA[String(atual)])
+    );
+  }
+
+  async function confirmarLote() {
+    setSalvando(true);
+    const ids = selecionados.map(idMonitor);
+    const ok =
+      emLote === "CUMPRIU" ? await decidir(ids, true, true) : await decidir(ids, false);
+    setSalvando(false);
+    if (ok) {
+      setEmLote(null);
+      selecao.limpar();
     }
   }
 
   async function confirmarRemocao() {
     setSalvando(true);
-    try {
-      const resposta = await removerEntradaMonitoria(edicaoId, removendo.id);
-      notificar(resposta.mensagem);
-      setRemovendo(null);
-      await recarregar();
-    } catch (erro) {
-      notificar(erro.message, "erro");
-    } finally {
-      setSalvando(false);
-    }
+    const ok = await executar("remover", () => removerEntradaMonitoria(edicaoId, removendo.id));
+    setSalvando(false);
+    if (ok) setRemovendo(null);
   }
 
   async function salvarManual(evento) {
@@ -123,20 +190,15 @@ export default function PresencaMonitoriaAba({ edicaoId }) {
       return;
     }
     setSalvando(true);
-    try {
-      const resposta = await registrarEntradaManualMonitoria(edicaoId, {
+    const ok = await executar("manual", () =>
+      registrarEntradaManualMonitoria(edicaoId, {
         inscricaoId: manual.inscricaoId,
         dia: manual.dia,
         ...(manual.hora ? { hora: manual.hora } : {}),
-      });
-      notificar(resposta.mensagem);
-      setManual(null);
-      await recarregar();
-    } catch (erro) {
-      notificar(erro.message, "erro");
-    } finally {
-      setSalvando(false);
-    }
+      })
+    );
+    setSalvando(false);
+    if (ok) setManual(null);
   }
 
   if (erroCarga) {
@@ -149,6 +211,9 @@ export default function PresencaMonitoriaAba({ edicaoId }) {
   }
   if (!dados) return <p className={styles.textoApoio}>Carregando…</p>;
 
+  const filtro = (chave) => tabela.filtros[chave]?.[0] || "";
+  const definirFiltroUnico = (chave, valor) => tabela.definirFiltro(chave, valor ? [valor] : []);
+
   return (
     <>
       {!dados.configurada && (
@@ -158,96 +223,108 @@ export default function PresencaMonitoriaAba({ edicaoId }) {
         </p>
       )}
 
-      <div className={estilos.topoPresenca}>
-        <p className={styles.textoApoio}>
-          Confira os dias de cada monitor e valide para liberar o certificado. Quem não conseguiu registrar pelo
-          celular pode ter a entrada lançada aqui.
-        </p>
-        <Botao type="button" onClick={() => setManual({ inscricaoId: "", dia: "", hora: "" })} disabled={dados.resumo.length === 0}>
+      <div className={estilos.topo}>
+        <div className={estilos.textoTopo}>
+          <p>
+            Clique em um dia para conferi-lo e decida, por monitor, se a presença foi cumprida — é essa decisão que
+            libera o certificado. &quot;Confirmar presença completa&quot; vale mesmo para quem esqueceu de registrar
+            algum dia.
+          </p>
+          <p className={estilos.contagem}>
+            {contagem.CUMPRIU} cumpriram · {contagem.NAO_CUMPRIU} não cumpriram · {contagem.A_DECIDIR} a decidir
+          </p>
+        </div>
+        <Botao type="button" variante="secundario" onClick={() => setManual({ inscricaoId: "", dia: "", hora: "" })} disabled={monitores.length === 0}>
           <Plus size={18} strokeWidth={1.5} aria-hidden="true" />
           Registrar presença manual
         </Botao>
       </div>
 
-      <details className={estilos.resumoPresenca}>
-        <summary className={estilos.tituloResumo}>Dias validados por monitor ({dados.resumo.length})</summary>
-        {dados.resumo.length === 0 ? (
-          <p className={styles.textoApoio}>Nenhum monitor selecionado.</p>
-        ) : (
-          <ul className={estilos.listaResumo}>
-            {dados.resumo.map((m) => (
-              <li key={m.inscricaoId}>
-                <span>{m.nome}</span>
-                <span>
-                  {m.diasValidados} {m.diasValidados === 1 ? "dia validado" : "dias validados"} · {m.diasComEntrada} com entrada
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </details>
-
-      {linhas.length === 0 ? (
+      {monitores.length === 0 ? (
         <div className={styles.vazio}>
-          <p>Nenhuma entrada registrada ainda.</p>
+          <p>Nenhum monitor selecionado.</p>
         </div>
       ) : (
-        <div className={styles.tabelaWrapper}>
+        <>
+          <div className={estilos.filtros}>
+            <label className={estilos.busca}>
+              <Search size={16} strokeWidth={1.5} aria-hidden="true" />
+              <input
+                type="search"
+                placeholder="Buscar por nome ou e-mail"
+                aria-label="Buscar monitor por nome ou e-mail"
+                value={tabela.busca}
+                onChange={(e) => tabela.definirBusca(e.target.value)}
+              />
+            </label>
+            <select aria-label="Filtrar por decisão" className={estilos.seletor} value={filtro("decisao")} onChange={(e) => definirFiltroUnico("decisao", e.target.value)}>
+              <option value="">Todas as decisões</option>
+              {DECISOES.map((d) => (
+                <option key={d.valor} value={d.valor}>{d.rotulo}</option>
+              ))}
+            </select>
+            <select aria-label="Filtrar por check-ins" className={estilos.seletor} value={filtro("checkin")} onChange={(e) => definirFiltroUnico("checkin", e.target.value)}>
+              <option value="">Todos os check-ins</option>
+              {CHECKINS.map((c) => (
+                <option key={c.valor} value={c.valor}>Check-ins {c.rotulo.toLowerCase()}</option>
+              ))}
+            </select>
+          </div>
+
           <BotaoExportarTabela tabela={tabela} nomeArquivo="presenca-monitores" nomeAba="Presença">
-            {selecionadas.length > 0 && (
+            {tabela.linhasVisiveis.length > 0 && (
+              <label className={estilos.marcarTodos}>
+                <input
+                  type="checkbox"
+                  checked={selecao.todosMarcados}
+                  ref={(el) => el && (el.indeterminate = selecao.algunsMarcados)}
+                  onChange={selecao.alternarTodos}
+                />
+                Selecionar todos
+              </label>
+            )}
+            {selecionados.length > 0 && (
               <>
-                <BotaoAcaoTabela onClick={() => conferir(selecionadas, true)}>
+                <BotaoAcaoTabela onClick={() => setEmLote("CUMPRIU")}>
                   <CheckCheck size={16} strokeWidth={1.5} aria-hidden="true" />
-                  Validar ({selecionadas.length})
+                  Confirmar presença completa ({selecionados.length})
                 </BotaoAcaoTabela>
-                <BotaoAcaoTabela onClick={() => conferir(selecionadas, false)}>
+                <BotaoAcaoTabela onClick={() => setEmLote("NAO_CUMPRIU")}>
                   <XCircle size={16} strokeWidth={1.5} aria-hidden="true" />
-                  Não validar ({selecionadas.length})
+                  Não cumpriu ({selecionados.length})
                 </BotaoAcaoTabela>
               </>
             )}
           </BotaoExportarTabela>
-          <table className={styles.tabela}>
-            <CabecalhoTabela tabela={tabela} idTabela="presenca-monitores" classeAcoes={styles.colunaAcoes} selecao={selecao} />
-            <tbody>
-              {tabela.linhasVisiveis.length === 0 && <LinhaSemResultado tabela={tabela} colSpan={COLUNAS.length + 2} />}
-              {tabela.linhasVisiveis.map((linha) => (
-                <tr key={linha.chave}>
-                  <CelulaSelecao selecao={selecao} id={linha.chave} rotulo={`Selecionar ${linha.nome} em ${formatarDiaPresenca(linha.dia)}`} />
-                  <td data-rotulo="Monitor(a)">{linha.nome}</td>
-                  <td data-rotulo="E-mail">{linha.email}</td>
-                  <td data-rotulo="Dia">{formatarDiaPresenca(linha.dia)}</td>
-                  <td data-rotulo="1ª entrada">{textoEntrada(linha.entradas[0]) || "—"}</td>
-                  <td data-rotulo="2ª entrada">{textoEntrada(linha.entradas[1]) || "—"}</td>
-                  <td data-rotulo="Conferência">{SITUACOES.find((s) => s.valor === situacaoDe(linha)).rotulo}</td>
-                  <td data-rotulo="Observação">{linha.observacao || "—"}</td>
-                  <td data-rotulo="Ações" className={styles.colunaAcoes}>
-                    <div className={styles.acoesLinha}>
-                      <button type="button" className={styles.botaoIcone} title="Validar dia" aria-label={`Validar ${linha.nome} em ${formatarDiaPresenca(linha.dia)}`} onClick={() => conferir([linha], true)}>
-                        <CheckCheck size={16} strokeWidth={1.5} aria-hidden="true" />
-                      </button>
-                      <button type="button" className={styles.botaoIcone} title="Não validar dia" aria-label={`Não validar ${linha.nome} em ${formatarDiaPresenca(linha.dia)}`} onClick={() => conferir([linha], false)}>
-                        <XCircle size={16} strokeWidth={1.5} aria-hidden="true" />
-                      </button>
-                      {linha.entradas.map((entrada, i) => (
-                        <button
-                          key={entrada.id}
-                          type="button"
-                          className={`${styles.botaoIcone} ${styles.botaoIconePerigo}`}
-                          title={`Remover ${i + 1}ª entrada`}
-                          aria-label={`Remover ${i + 1}ª entrada de ${linha.nome} em ${formatarDiaPresenca(linha.dia)}`}
-                          onClick={() => setRemovendo({ id: entrada.id, rotulo: `${i + 1}ª entrada de ${linha.nome} em ${formatarDiaPresenca(linha.dia)}` })}
-                        >
-                          <Trash2 size={16} strokeWidth={1.5} aria-hidden="true" />
-                        </button>
-                      ))}
-                    </div>
-                  </td>
-                </tr>
+
+          {tabela.linhasVisiveis.length === 0 ? (
+            <div className={styles.vazio}>
+              <p>Nenhum monitor com esses filtros.</p>
+              <Botao type="button" variante="secundario" onClick={tabela.limparFiltros}>Limpar filtros</Botao>
+            </div>
+          ) : (
+            <ul className={estilos.lista}>
+              {tabela.linhasVisiveis.map((monitor) => (
+                <CartaoMonitor
+                  key={monitor.inscricaoId}
+                  monitor={monitor}
+                  dias={dias}
+                  maximo={maximo}
+                  checkin={checkinDe(monitor)}
+                  selecionado={selecao.estaSelecionado(monitor.inscricaoId)}
+                  aoSelecionar={() => selecao.alternar(monitor.inscricaoId)}
+                  ocupado={ocupado}
+                  aoAlternarDia={(dia) => alternarDia(monitor, dia)}
+                  aoDecidir={(cumpriu, validarDias) => decidir([monitor.inscricaoId], cumpriu, validarDias)}
+                  aoLancar={(dia) => setManual({ inscricaoId: monitor.inscricaoId, dia, hora: "" })}
+                  aoRemover={(entrada, dia, i) =>
+                    setRemovendo({ id: entrada.id, rotulo: `${i + 1}ª entrada de ${monitor.nome} em ${formatarDiaPresenca(dia)}` })
+                  }
+                />
               ))}
-            </tbody>
-          </table>
-        </div>
+            </ul>
+          )}
+        </>
       )}
 
       {manual && (
@@ -255,9 +332,9 @@ export default function PresencaMonitoriaAba({ edicaoId }) {
           <form onSubmit={salvarManual} noValidate className={estilos.formManual}>
             <div>
               <label htmlFor="presencaManualMonitor" className={estilos.rotuloManual}>Monitor(a)</label>
-              <select id="presencaManualMonitor" className={estilos.seletorManual} value={manual.inscricaoId} onChange={(e) => setManual({ ...manual, inscricaoId: e.target.value })}>
+              <select id="presencaManualMonitor" className={estilos.seletor} value={manual.inscricaoId} onChange={(e) => setManual({ ...manual, inscricaoId: e.target.value })}>
                 <option value="">Selecione…</option>
-                {dados.resumo.map((m) => (
+                {monitores.map((m) => (
                   <option key={m.inscricaoId} value={m.inscricaoId}>{m.nome}</option>
                 ))}
               </select>
@@ -272,13 +349,139 @@ export default function PresencaMonitoriaAba({ edicaoId }) {
       {removendo && (
         <ModalConfirmacao
           titulo="Remover entrada"
-          mensagem={`Remover a ${removendo.rotulo}? A conferência do dia não é alterada.`}
+          mensagem={`Remover a ${removendo.rotulo}? A conferência do dia e a decisão do monitor não são alteradas.`}
           rotuloConfirmar="Remover"
           confirmando={salvando}
           onConfirmar={confirmarRemocao}
           onCancelar={() => setRemovendo(null)}
         />
       )}
+
+      {emLote && (
+        <ModalConfirmacao
+          titulo={emLote === "CUMPRIU" ? "Confirmar presença completa" : "Marcar como não cumprida"}
+          mensagem={
+            emLote === "CUMPRIU"
+              ? `Confirmar a presença completa de ${selecionados.length} ${selecionados.length === 1 ? "monitor(a)" : "monitores"}? Todos os dias do evento ficam validados, mesmo os sem check-in.`
+              : `Marcar a presença de ${selecionados.length} ${selecionados.length === 1 ? "monitor(a)" : "monitores"} como não cumprida? ${selecionados.length === 1 ? "Ele(a) fica" : "Eles ficam"} sem o certificado de monitor.`
+          }
+          rotuloConfirmar={emLote === "CUMPRIU" ? "Confirmar" : "Marcar"}
+          perigo={emLote !== "CUMPRIU"}
+          confirmando={salvando}
+          onConfirmar={confirmarLote}
+          onCancelar={() => setEmLote(null)}
+        />
+      )}
     </>
+  );
+}
+
+function CartaoMonitor({ monitor, dias, maximo, checkin, selecionado, aoSelecionar, ocupado, aoAlternarDia, aoDecidir, aoLancar, aoRemover }) {
+  const decisao = decisaoDe(monitor);
+  const decidindo = ocupado === `decisao-${monitor.inscricaoId}`;
+  const completos = dias.filter((dia) => monitor.dias[dia].entradas.length >= maximo).length;
+
+  return (
+    <li className={`${estilos.cartao} ${selecionado ? estilos.cartaoSelecionado : ""}`}>
+      <div className={estilos.identificacao}>
+        <input
+          type="checkbox"
+          className={estilos.caixa}
+          checked={selecionado}
+          onChange={aoSelecionar}
+          aria-label={`Selecionar ${monitor.nome}`}
+        />
+        <div>
+          <p className={estilos.nome}>{monitor.nome}</p>
+          <p className={estilos.email}>{monitor.email}</p>
+          <p className={estilos.apoio}>
+            {checkin === "SEM"
+              ? "Nenhum check-in"
+              : `Check-in completo em ${completos} de ${dias.length} ${dias.length === 1 ? "dia" : "dias"}`}
+          </p>
+        </div>
+      </div>
+
+      <div className={estilos.dias} style={{ "--colunas": dias.length }}>
+        {dias.map((dia) => {
+          const { entradas, validado, observacao } = monitor.dias[dia];
+          const chave = `dia-${monitor.inscricaoId}-${dia}`;
+          const Icone = validado === true ? Check : validado === false ? X : CircleDashed;
+          const classeConferencia = validado === true ? estilos.validado : validado === false ? estilos.naoValidado : "";
+          return (
+            <div key={dia} className={estilos.dia}>
+              <button
+                type="button"
+                className={`${estilos.cabecalhoDia} ${classeConferencia}`}
+                onClick={() => aoAlternarDia(dia)}
+                disabled={ocupado === chave}
+                title={`${formatarDiaPresenca(dia)}: ${textoConferencia(validado)}${observacao ? ` — ${observacao}` : ""}. Clique para mudar.`}
+                aria-label={`${formatarDiaPresenca(dia)}, ${textoConferencia(validado)}. Mudar conferência do dia.`}
+              >
+                <span>{diaCurto(dia)}</span>
+                <Icone size={14} strokeWidth={2} aria-hidden="true" />
+              </button>
+              {Array.from({ length: maximo }, (_, i) => {
+                const entrada = entradas[i];
+                if (!entrada) {
+                  return (
+                    <button
+                      key={i}
+                      type="button"
+                      className={`${estilos.slot} ${estilos.slotVazio}`}
+                      onClick={() => aoLancar(dia)}
+                      title={`Lançar entrada em ${formatarDiaPresenca(dia)}`}
+                      aria-label={`Lançar entrada de ${monitor.nome} em ${formatarDiaPresenca(dia)}`}
+                    >
+                      <Plus size={14} strokeWidth={1.5} aria-hidden="true" />
+                    </button>
+                  );
+                }
+                return (
+                  <div key={entrada.id} className={estilos.slot} title={textoEntrada(entrada)}>
+                    <span className={estilos.hora}>{horaBrasiliaDe(entrada.registradoEm)}</span>
+                    <span className={estilos.origem}>
+                      {entrada.origem === "EQUIPE" ? "equipe" : `${Math.round(entrada.distanciaM)} m`}
+                    </span>
+                    <button
+                      type="button"
+                      className={estilos.remover}
+                      onClick={() => aoRemover(entrada, dia, i)}
+                      aria-label={`Remover ${i + 1}ª entrada de ${monitor.nome} em ${formatarDiaPresenca(dia)}`}
+                      title="Remover entrada"
+                    >
+                      <Trash2 size={12} strokeWidth={1.5} aria-hidden="true" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })}
+      </div>
+
+      <div className={estilos.decisao}>
+        <p className={`${estilos.situacao} ${estilos[`situacao${decisao}`] || ""}`}>
+          {decisao === "CUMPRIU" && <CheckCheck size={16} strokeWidth={1.75} aria-hidden="true" />}
+          {decisao === "NAO_CUMPRIU" && <XCircle size={16} strokeWidth={1.75} aria-hidden="true" />}
+          {rotuloDe(DECISOES, decisao)}
+        </p>
+        {decisao === "A_DECIDIR" ? (
+          <div className={estilos.botoesDecisao}>
+            <Botao type="button" onClick={() => aoDecidir(true, true)} disabled={decidindo}>
+              Confirmar presença completa
+            </Botao>
+            <Botao type="button" variante="secundario" onClick={() => aoDecidir(false)} disabled={decidindo}>
+              Não cumpriu
+            </Botao>
+          </div>
+        ) : (
+          <button type="button" className={estilos.desfazer} onClick={() => aoDecidir(null)} disabled={decidindo}>
+            <Undo2 size={14} strokeWidth={1.5} aria-hidden="true" />
+            Desfazer decisão
+          </button>
+        )}
+      </div>
+    </li>
   );
 }

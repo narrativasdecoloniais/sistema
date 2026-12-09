@@ -7,7 +7,7 @@ const {
 } = require("../validators/monitoria.validators");
 const monitoriaService = require("../services/monitoria.service");
 const presencaMonitoriaService = require("../services/presencaMonitoria.service");
-const { conferenciaPresencaSchema, presencaManualSchema } = require("../validators/monitoria.validators");
+const { conferenciaPresencaSchema, decisaoPresencaSchema, presencaManualSchema } = require("../validators/monitoria.validators");
 
 const listar = asyncHandler(async (req, res) => {
   const dados = await monitoriaService.listar(req.params.edicaoId);
@@ -66,7 +66,21 @@ const listarPresenca = asyncHandler(async (req, res) => {
 const conferirPresenca = asyncHandler(async (req, res) => {
   const { itens, validado, observacao } = conferenciaPresencaSchema.parse(req.body);
   await presencaMonitoriaService.conferir(req.params.edicaoId, itens, validado, observacao, req.usuario.id);
-  return res.json({ mensagem: validado ? "Presença validada." : "Presença marcada como não validada." });
+  const mensagem = validado == null ? "Dia voltou para a conferir." : validado ? "Dia validado." : "Dia marcado como não validado.";
+  return res.json({ mensagem });
+});
+
+const decidirPresenca = asyncHandler(async (req, res) => {
+  const { inscricaoIds, presencaCumprida, validarDias } = decisaoPresencaSchema.parse(req.body);
+  await presencaMonitoriaService.decidir(req.params.edicaoId, inscricaoIds, presencaCumprida, validarDias, req.usuario.id);
+  const quem = inscricaoIds.length === 1 ? "do(a) monitor(a)" : `de ${inscricaoIds.length} monitores`;
+  const mensagem =
+    presencaCumprida == null
+      ? `Decisão ${quem} desfeita.`
+      : presencaCumprida
+        ? `Presença ${quem} confirmada.`
+        : `Presença ${quem} marcada como não cumprida.`;
+  return res.json({ mensagem });
 });
 
 const registrarPresencaManual = asyncHandler(async (req, res) => {
@@ -83,6 +97,7 @@ const removerPresenca = asyncHandler(async (req, res) => {
 module.exports = {
   listarPresenca,
   conferirPresenca,
+  decidirPresenca,
   registrarPresencaManual,
   removerPresenca,
   listar,

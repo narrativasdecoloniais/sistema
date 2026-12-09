@@ -1403,6 +1403,13 @@ model InscricaoMonitoria {
   observacaoCoordenacao   String?
   emailResultadoEnviadoEm DateTime?
   emailResultadoErro      String?
+  // Decisão da coordenação sobre a presença do monitor no evento como um todo
+  // (null = a decidir). Vale mais que os check-ins: quem esqueceu de registrar
+  // mas atuou pode ser aprovado. Com a lista de presença configurada, decide o
+  // certificado de monitor.
+  presencaCumprida        Boolean?
+  presencaDecididaEm      DateTime?
+  presencaDecididaPorId   String?
   createdAt               DateTime                       @default(now())
   updatedAt               DateTime                       @updatedAt
   presencas               PresencaMonitoria[]
