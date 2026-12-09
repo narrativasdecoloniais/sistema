@@ -15,26 +15,19 @@
 .sugestao {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 8px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
   padding: 6px 8px;
   border: 1px dashed var(--borda);
   border-radius: 4px;
-  background: none;
-  color: var(--texto);
-  font: inherit;
   font-size: 0.8125rem;
-  text-align: left;
-  cursor: pointer;
+}
 
-  &:hover:not(:disabled) {
-    border-color: var(--acento);
-  }
-
-  &:disabled {
-    opacity: 0.6;
-    cursor: progress;
-  }
+.sugestaoConta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
 .sugestaoEmail {
@@ -42,8 +35,41 @@
   overflow-wrap: anywhere;
 }
 
-.sugestaoAcao {
-  margin-left: auto;
-  color: var(--acento);
+.sugestaoAcoes {
+  display: flex;
+  gap: 6px;
+}
+
+.sim,
+.nao {
+  padding: 4px 12px;
+  border: 1px solid var(--borda);
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  font-size: 0.8125rem;
   font-weight: 600;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: progress;
+  }
+}
+
+.sim {
+  color: var(--sucesso);
+
+  &:hover:not(:disabled) {
+    border-color: var(--sucesso);
+  }
+}
+
+.nao {
+  color: var(--texto-suave);
+
+  &:hover:not(:disabled) {
+    color: var(--erro);
+    border-color: var(--erro);
+  }
 }

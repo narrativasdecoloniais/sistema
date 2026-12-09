@@ -20,6 +20,7 @@ router.post("/equipe", certificadosController.salvarMembroEquipe);
 router.put("/equipe/:id", certificadosController.salvarMembroEquipe);
 router.delete("/equipe/:id", certificadosController.excluirMembroEquipe);
 router.patch("/convidados/:id", certificadosController.atualizarConvidado);
+router.post("/convidados/:id/sugestao", certificadosController.decidirSugestaoConvidado);
 router.post("/envio-email", certificadosController.enviarPorEmail);
 router.post("/envio-email/retomar", certificadosController.retomarEnvioEmail);
 router.post("/revogacao-em-lote", certificadosController.revogarEmLote);

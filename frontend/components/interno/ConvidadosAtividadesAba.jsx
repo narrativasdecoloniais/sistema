@@ -93,10 +93,10 @@ export default function ConvidadosAtividadesAba({ edicaoId, convidados, recarreg
   const semContaNemEmail = convidados.filter((p) => !p.usuario && !p.email);
   const comSugestao = semContaNemEmail.filter((p) => p.sugestoes?.length > 0).length;
 
-  async function vincular(convidado, conta) {
+  async function decidir(convidado, conta, aceitar) {
     setVinculando(`${convidado.id}:${conta.id}`);
     try {
-      const resposta = await certificadosAdmin.atualizarConvidado(edicaoId, convidado.id, { usuarioId: conta.id });
+      const resposta = await certificadosAdmin.decidirSugestaoConvidado(edicaoId, convidado.id, conta.id, aceitar);
       notificar(resposta.mensagem);
       await recarregar();
     } catch (erro) {
@@ -143,21 +143,38 @@ export default function ConvidadosAtividadesAba({ edicaoId, convidados, recarreg
                     {convidado.usuario?.email || convidado.email || "—"}
                     {!convidado.usuario && !convidado.email && convidado.sugestoes?.length > 0 && (
                       <div className={estilos.sugestoes}>
-                        <span className={estilos.sugestaoRotulo}>Será que é:</span>
-                        {convidado.sugestoes.map((conta) => (
-                          <button
-                            key={conta.id}
-                            type="button"
-                            className={estilos.sugestao}
-                            disabled={vinculando === `${convidado.id}:${conta.id}`}
-                            onClick={() => vincular(convidado, conta)}
-                            title={`Ligar a ${conta.nome} (${conta.email})`}
-                          >
-                            <span>{conta.nome}</span>
-                            <span className={estilos.sugestaoEmail}>{conta.email}</span>
-                            <span className={estilos.sugestaoAcao}>Ligar</span>
-                          </button>
-                        ))}
+                        <span className={estilos.sugestaoRotulo}>É esta conta?</span>
+                        {convidado.sugestoes.map((conta) => {
+                          const ocupado = vinculando === `${convidado.id}:${conta.id}`;
+                          return (
+                            <div key={conta.id} className={estilos.sugestao}>
+                              <div className={estilos.sugestaoConta}>
+                                <span>{conta.nome}</span>
+                                <span className={estilos.sugestaoEmail}>{conta.email}</span>
+                              </div>
+                              <div className={estilos.sugestaoAcoes}>
+                                <button
+                                  type="button"
+                                  className={estilos.sim}
+                                  disabled={ocupado}
+                                  onClick={() => decidir(convidado, conta, true)}
+                                  aria-label={`Sim, ${convidado.nome} é a conta ${conta.nome}`}
+                                >
+                                  Sim
+                                </button>
+                                <button
+                                  type="button"
+                                  className={estilos.nao}
+                                  disabled={ocupado}
+                                  onClick={() => decidir(convidado, conta, false)}
+                                  aria-label={`Não, ${convidado.nome} não é a conta ${conta.nome}`}
+                                >
+                                  Não
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     )}
                   </td>

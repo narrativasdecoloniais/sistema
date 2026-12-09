@@ -776,6 +776,9 @@ model AtividadePessoa {
   email              String?
   usuarioId          String?
   usuario            Usuario?          @relation(fields: [usuarioId], references: [id], onDelete: SetNull)
+  // Contas sugeridas por nome parecido que a organização recusou ("Não" em
+  // Convidados das atividades): não voltam a ser sugeridas nem ligadas sozinhas.
+  contasRecusadas    String[]          @default([])
   createdAt          DateTime          @default(now())
   updatedAt          DateTime          @updatedAt
 

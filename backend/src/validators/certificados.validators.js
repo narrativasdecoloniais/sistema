@@ -178,6 +178,11 @@ const importacaoEquipeSchema = z.object({
 
 const convidadoSchema = z.object(contaOuEmailSchema);
 
+const sugestaoConvidadoSchema = z.object({
+  usuarioId: z.string().uuid(),
+  aceitar: z.boolean(),
+});
+
 // Por tipos (todos os válidos deles) ou pelos certificados selecionados.
 const envioEmailSchema = z
   .object({
@@ -202,6 +207,7 @@ module.exports = {
   membroEquipeSchema,
   importacaoEquipeSchema,
   convidadoSchema,
+  sugestaoConvidadoSchema,
   envioEmailSchema,
   tipoCertificadoSchema,
   modeloCertificadoSchema,

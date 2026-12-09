@@ -11,6 +11,7 @@ const {
   membroEquipeSchema,
   importacaoEquipeSchema,
   convidadoSchema,
+  sugestaoConvidadoSchema,
   envioEmailSchema,
   simulacaoPreviaSchema,
   quantidadeVersoPreviaSchema,
@@ -159,6 +160,13 @@ const excluirMembroEquipe = asyncHandler(async (req, res) => {
   return res.json({ mensagem: "Membro removido da equipe." });
 });
 
+const decidirSugestaoConvidado = asyncHandler(async (req, res) => {
+  const { usuarioId, aceitar } = sugestaoConvidadoSchema.parse(req.body);
+  const total = await certificadosService.decidirSugestaoConvidado(req.params.edicaoId, req.params.id, usuarioId, aceitar);
+  const plural = total > 1 ? ` (${total} atividades)` : "";
+  return res.json({ mensagem: aceitar ? `Conta ligada${plural}.` : `Sugestão recusada${plural}.` });
+});
+
 const atualizarConvidado = asyncHandler(async (req, res) => {
   const dados = convidadoSchema.parse(req.body);
   const convidado = await certificadosService.atualizarConvidado(req.params.edicaoId, req.params.id, dados);
@@ -187,6 +195,7 @@ module.exports = {
   importarMembrosEquipe,
   excluirMembroEquipe,
   atualizarConvidado,
+  decidirSugestaoConvidado,
   enviarPorEmail,
   retomarEnvioEmail,
   enviarPdf,

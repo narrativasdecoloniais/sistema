@@ -856,7 +856,7 @@ const normalizarNome = (nome) =>
 async function vincularConvidadosPorNome(edicaoId) {
   const pessoas = await prisma.atividadePessoa.findMany({
     where: { atividade: { edicaoId }, usuarioId: null, email: null },
-    select: { id: true, nome: true },
+    select: { id: true, nome: true, contasRecusadas: true },
   });
   const candidatas = pessoas.filter((p) => normalizarNome(p.nome).split(" ").length >= 2);
   if (candidatas.length === 0) return { vinculados: [], ambiguos: [] };
@@ -876,7 +876,7 @@ async function vincularConvidadosPorNome(edicaoId) {
   const vinculados = [];
   const ambiguos = [];
   for (const pessoa of candidatas) {
-    const achadas = porNome.get(normalizarNome(pessoa.nome)) || [];
+    const achadas = (porNome.get(normalizarNome(pessoa.nome)) || []).filter((c) => !pessoa.contasRecusadas.includes(c.id));
     if (achadas.length === 1) {
       const [conta] = achadas;
       await prisma.atividadePessoa.update({
@@ -1590,13 +1590,14 @@ async function listarConvidados(edicaoId) {
       nome: true,
       email: true,
       usuario: SELECT_CONTA_VINCULADA,
+      contasRecusadas: true,
       tipoParticipacao: { select: { nome: true } },
       atividade: { select: { id: true, nome: true, inicioAtividade: true } },
     },
     orderBy: [{ atividade: { inicioAtividade: "asc" } }, { ordem: "asc" }],
   });
   const sugestoes = await sugerirContasParaConvidados(pessoas.filter((p) => !p.usuario && !p.email));
-  return pessoas.map(({ tipoParticipacao, ...pessoa }) => ({
+  return pessoas.map(({ tipoParticipacao, contasRecusadas, ...pessoa }) => ({
     ...pessoa,
     funcao: tipoParticipacao?.nome || null,
     sugestoes: sugestoes.get(pessoa.id) || [],
@@ -1620,7 +1621,7 @@ async function sugerirContasParaConvidados(pessoas) {
   const palavrasDasContas = contas.map((conta) => ({ conta, palavras: palavrasDoNome(conta.nome) }));
   const porNome = new Map();
   for (const pessoa of pessoas) {
-    const chave = normalizarNome(pessoa.nome);
+    const chave = `${normalizarNome(pessoa.nome)}|${[...pessoa.contasRecusadas].sort().join(",")}`;
     if (!porNome.has(chave)) {
       const buscadas = palavrasDoNome(pessoa.nome);
       const achadas =
@@ -1631,7 +1632,7 @@ async function sugerirContasParaConvidados(pessoas) {
                 const casadas = buscadas.filter((b) => palavras.some((d) => palavrasCasam(b, d))).length;
                 return { conta, casadas, fracao: casadas / buscadas.length };
               })
-              .filter((x) => x.casadas >= 2 && x.fracao >= 0.6)
+              .filter((x) => x.casadas >= 2 && x.fracao >= 0.6 && !pessoa.contasRecusadas.includes(x.conta.id))
               .sort((a, b) => b.fracao - a.fracao || b.casadas - a.casadas)
               .slice(0, MAX_SUGESTOES_CONVIDADO)
               .map((x) => x.conta);
@@ -1647,6 +1648,37 @@ async function atualizarConvidado(edicaoId, id, dados) {
   const pessoa = await prisma.atividadePessoa.findFirst({ where: { id, atividade: { edicaoId } } });
   if (!pessoa) throw new ErroHttp(404, "Convidado não encontrado nesta edição.");
   return prisma.atividadePessoa.update({ where: { id }, data: await camposMembro(dados) });
+}
+
+// "Sim"/"Não" da conta sugerida para uma pessoa da atividade. Vale para todas
+// as linhas da edição sem conta nem e-mail com o mesmo nome (a mesma pessoa
+// em várias atividades): Sim liga todas à conta, Não registra a recusa em
+// todas, e a conta deixa de ser sugerida.
+async function decidirSugestaoConvidado(edicaoId, id, usuarioId, aceitar) {
+  const pessoa = await prisma.atividadePessoa.findFirst({ where: { id, atividade: { edicaoId } }, select: { id: true, nome: true } });
+  if (!pessoa) throw new ErroHttp(404, "Convidado não encontrado nesta edição.");
+  const conta = await prisma.usuario.findUnique({ where: { id: usuarioId }, select: { id: true, email: true, ativo: true, anonimizadoEm: true } });
+  if (!contaValida(conta)) throw new ErroHttp(404, "Conta não encontrada.");
+
+  const chave = normalizarNome(pessoa.nome);
+  const mesmas = (
+    await prisma.atividadePessoa.findMany({
+      where: { atividade: { edicaoId }, usuarioId: null, email: null },
+      select: { id: true, nome: true, contasRecusadas: true },
+    })
+  ).filter((p) => p.id === id || normalizarNome(p.nome) === chave);
+
+  await prisma.$transaction(
+    mesmas.map((p) =>
+      prisma.atividadePessoa.update({
+        where: { id: p.id },
+        data: aceitar
+          ? { usuarioId: conta.id, email: conta.email.toLowerCase() }
+          : { contasRecusadas: [...new Set([...p.contasRecusadas, conta.id])] },
+      })
+    )
+  );
+  return mesmas.length;
 }
 
 // ---------------------------------------------------------------------------
@@ -1854,6 +1886,7 @@ module.exports = {
   importarMembrosEquipe,
   excluirMembroEquipe,
   atualizarConvidado,
+  decidirSugestaoConvidado,
   solicitarEnvioEmail,
   retomarEnvioEmail,
 };

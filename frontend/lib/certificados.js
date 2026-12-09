@@ -173,6 +173,9 @@ export const certificadosAdmin = {
   importarMembrosEquipe: (edicaoId, usuarioIds) =>
     apiClient.post(`${base(edicaoId)}/equipe/importacao`, { usuarioIds }),
   atualizarConvidado: (edicaoId, id, dados) => apiClient.patch(`${base(edicaoId)}/convidados/${id}`, dados),
+  // Sim/Não à conta sugerida; vale para a mesma pessoa em todas as atividades da edição.
+  decidirSugestaoConvidado: (edicaoId, id, usuarioId, aceitar) =>
+    apiClient.post(`${base(edicaoId)}/convidados/${id}/sugestao`, { usuarioId, aceitar }),
   async baixar(edicaoId, certificado) {
     const blob = await apiClient.blob(`${base(edicaoId)}/${certificado.id}/pdf`);
     salvarBlob(blob, `certificado-${certificado.codigo}.pdf`);
