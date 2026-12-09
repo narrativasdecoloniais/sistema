@@ -141,23 +141,35 @@ export default function CertificadosPainel({ edicaoId, dadosIniciais }) {
 
       {abaAtiva === "modelos" ? (
         <>
-          <div className={estilos.seletorTipos} role="group" aria-label="Tipo de certificado">
-            {dados.tipos.map(({ tipo, rotulo }) => (
-              <button
-                key={tipo}
-                type="button"
-                aria-pressed={tipoVisivel === tipo}
-                className={`${estilos.opcaoTipo} ${tipoVisivel === tipo ? estilos.opcaoTipoAtiva : ""}`}
-                onClick={() => setTipoAtivo(tipo)}
-              >
-                {rotulo}
-                {alterado(tipo) && (
-                  <span className={estilos.indicadorAlterado} aria-label="(alterações não salvas)">
-                    •
-                  </span>
-                )}
-              </button>
-            ))}
+          <div className={estilos.gruposTipos}>
+            {[
+              { rotulo: null, tipos: dados.tipos.filter((t) => !t.categoria) },
+              { rotulo: "Certificados extras da equipe", tipos: dados.tipos.filter((t) => t.categoria) },
+            ]
+              .filter((grupo) => grupo.tipos.length > 0)
+              .map((grupo) => (
+                <div key={grupo.rotulo || "fixos"}>
+                  {grupo.rotulo && <p className={estilos.rotuloGrupoTipos}>{grupo.rotulo}</p>}
+                  <div className={estilos.seletorTipos} role="group" aria-label={grupo.rotulo || "Tipo de certificado"}>
+                    {grupo.tipos.map(({ tipo, rotulo }) => (
+                      <button
+                        key={tipo}
+                        type="button"
+                        aria-pressed={tipoVisivel === tipo}
+                        className={`${estilos.opcaoTipo} ${tipoVisivel === tipo ? estilos.opcaoTipoAtiva : ""}`}
+                        onClick={() => setTipoAtivo(tipo)}
+                      >
+                        {rotulo}
+                        {alterado(tipo) && (
+                          <span className={estilos.indicadorAlterado} aria-label="(alterações não salvas)">
+                            •
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
           </div>
 
           <ModeloCertificadoForm

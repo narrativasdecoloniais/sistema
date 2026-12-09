@@ -129,9 +129,10 @@ function marcadoresDesconhecidos(texto, marcadores) {
   return [...new Set(usados.filter((chave) => !validos.has(chave)))];
 }
 
-function Secao({ titulo, descricao, children }) {
+// aninhada: subseção dentro de outro cartão (sem caixa própria, só um divisor).
+function Secao({ titulo, descricao, aninhada = false, children }) {
   return (
-    <section className={styles.secao}>
+    <section className={aninhada ? styles.secaoAninhada : styles.secao}>
       <div>
         <h3 className={styles.tituloSecao}>{titulo}</h3>
         {descricao && <p className={styles.descricaoSecao}>{descricao}</p>}
@@ -323,80 +324,6 @@ export default function ModeloCertificadoForm({
   return (
     <div className={styles.gradeModelo}>
       <div className={styles.controles}>
-        {!modoLayout && layoutPadrao && (
-          <Secao
-            titulo="Layout"
-            descricao="Fundo, área do texto, tipografia e QR code. O layout padrão da edição é editado na aba Layout padrão de Certificados e vale para todos os modelos que o usam."
-          >
-            <CampoRadioSecao
-              id={`layout-${tipo}`}
-              valor={usaPadrao ? "PADRAO" : "PROPRIO"}
-              onChange={(valor) => escolherLayout(valor === "PADRAO")}
-              opcoes={[
-                ...(layoutPadrao.salvo || usaPadrao ? [{ valor: "PADRAO", rotulo: "Usar o layout padrão da edição" }] : []),
-                { valor: "PROPRIO", rotulo: "Personalizar este modelo" },
-              ]}
-            />
-            {!layoutPadrao.salvo && (
-              <p className={styles.textoApoio}>
-                A edição ainda não tem um layout padrão salvo. Crie um na aba Layout padrão de Certificados para
-                reaproveitá-lo aqui.
-              </p>
-            )}
-            {usaPadrao && (
-              <p className={styles.textoApoio}>
-                Este modelo usa o fundo, a área do texto, a tipografia e o QR code do layout padrão. Aqui só o texto e
-                a carga horária são próprios; a prévia já mostra o layout padrão.
-              </p>
-            )}
-          </Secao>
-        )}
-
-        {!usaPadrao && (
-        <Secao
-          titulo="Imagem de fundo"
-          descricao={
-            documento.timbrado
-              ? `O papel timbrado da ${documento.curto} (cabeçalho, logos, assinaturas). O texto e o QR code são desenhados por cima.`
-              : "A arte do certificado (bordas, logos, assinaturas). O texto e o QR code são desenhados por cima."
-          }
-        >
-          <CampoLogo
-            id={`fundo-${tipo}`}
-            rotulo="Arquivo"
-            valor={form.imagemFundo}
-            onChange={alterarFundo}
-            dimensaoMax={Math.max(pagina.fundoRecomendado.largura, pagina.fundoRecomendado.altura)}
-            tamanhoMaxArquivo={TAMANHO_MAX_FUNDO}
-            textoItem="imagem"
-            forcarJpeg
-          />
-          <div className={styles.orientacaoFundo}>
-            <p>
-              <strong>
-                Tamanho recomendado: {pagina.fundoRecomendado.largura} × {pagina.fundoRecomendado.altura} px
-              </strong>{" "}
-              — A4 {orientacao} ({pagina.largura} × {pagina.altura} mm) a 300 dpi, qualidade de impressão.
-            </p>
-            <p>
-              Mínimo: {pagina.fundoMinimo.largura} × {pagina.fundoMinimo.altura} px (150 dpi). PNG ou JPG, até 20 MB.
-              Mantenha a proporção do A4 {orientacao} e deixe livre a área onde vão o texto e o QR code.
-            </p>
-          </div>
-          {form.imagemFundo && dimensoes && (
-            <p className={styles.textoApoio}>
-              Imagem enviada: {dimensoes.largura} × {dimensoes.altura} px
-              {avisos.length === 0 ? " — tamanho adequado." : "."}
-            </p>
-          )}
-          {avisos.map((aviso) => (
-            <p key={aviso} className={styles.aviso} role="status">
-              {aviso}
-            </p>
-          ))}
-        </Secao>
-        )}
-
         {!modoLayout && (
         <Secao
           titulo="Texto"
@@ -438,206 +365,6 @@ export default function ModeloCertificadoForm({
             </p>
           )}
         </Secao>
-        )}
-
-        {!usaPadrao && (
-        <>
-        <Secao
-          titulo="Área do texto"
-          descricao={`Distância de cada borda da página até o texto, em milímetros (a página tem ${pagina.largura} × ${pagina.altura} mm). A área aparece tracejada na prévia.`}
-        >
-          <div className={styles.gradeCampos}>
-            <CampoIntervalo
-              id={`margem-superior-${tipo}`}
-              rotulo="Superior"
-              valor={form.margemSuperior}
-              onChange={(valor) => alterar("margemSuperior", valor)}
-              min={0}
-              max={pagina.altura - 30}
-              unidade=" mm"
-              erro={erros.margemSuperior}
-            />
-            <CampoIntervalo
-              id={`margem-inferior-${tipo}`}
-              rotulo="Inferior"
-              valor={form.margemInferior}
-              onChange={(valor) => alterar("margemInferior", valor)}
-              min={0}
-              max={pagina.altura - 30}
-              unidade=" mm"
-              erro={erros.margemInferior}
-            />
-            <CampoIntervalo
-              id={`margem-esquerda-${tipo}`}
-              rotulo="Esquerda"
-              valor={form.margemEsquerda}
-              onChange={(valor) => alterar("margemEsquerda", valor)}
-              min={0}
-              max={pagina.largura - 37}
-              unidade=" mm"
-              erro={erros.margemEsquerda}
-            />
-            <CampoIntervalo
-              id={`margem-direita-${tipo}`}
-              rotulo="Direita"
-              valor={form.margemDireita}
-              onChange={(valor) => alterar("margemDireita", valor)}
-              min={0}
-              max={pagina.largura - 37}
-              unidade=" mm"
-              erro={erros.margemDireita}
-            />
-            <CampoSelecao
-              id={`alinhamento-${tipo}`}
-              rotulo="Alinhamento do texto"
-              value={form.alinhamento}
-              onChange={(evento) => alterar("alinhamento", evento.target.value)}
-            >
-              {OPCOES_ALINHAMENTO.map((opcao) => (
-                <option key={opcao.valor} value={opcao.valor}>
-                  {opcao.rotulo}
-                </option>
-              ))}
-            </CampoSelecao>
-            <CampoSelecao
-              id={`vertical-${tipo}`}
-              rotulo="Posição vertical"
-              value={form.alinhamentoVertical}
-              onChange={(evento) => alterar("alinhamentoVertical", evento.target.value)}
-            >
-              {OPCOES_VERTICAL.map((opcao) => (
-                <option key={opcao.valor} value={opcao.valor}>
-                  {opcao.rotulo}
-                </option>
-              ))}
-            </CampoSelecao>
-          </div>
-        </Secao>
-
-        <Secao
-          titulo="Tipografia"
-          descricao="Se o texto de alguém não couber na área, o PDF reduz a fonte automaticamente."
-        >
-          <div className={styles.gradeCampos}>
-            <CampoSelecao
-              id={`fonte-${tipo}`}
-              rotulo="Fonte"
-              value={form.fonte}
-              onChange={(evento) => alterar("fonte", evento.target.value)}
-            >
-              {OPCOES_FONTE.map((opcao) => (
-                <option key={opcao.valor} value={opcao.valor}>
-                  {opcao.rotulo}
-                </option>
-              ))}
-            </CampoSelecao>
-            <div className={stylesCampo.grupo}>
-              <label htmlFor={`cor-${tipo}`} className={stylesCampo.rotulo}>
-                Cor do texto
-              </label>
-              <div className={styles.linhaCor}>
-                <input
-                  id={`cor-${tipo}`}
-                  type="color"
-                  className={styles.seletorCor}
-                  value={form.corTexto}
-                  onChange={(evento) => alterar("corTexto", evento.target.value.toUpperCase())}
-                />
-                <code className={styles.valorCor}>{form.corTexto}</code>
-              </div>
-            </div>
-            <CampoIntervalo
-              id={`tamanho-${tipo}`}
-              rotulo="Tamanho"
-              valor={form.tamanhoFonte}
-              onChange={(valor) => alterar("tamanhoFonte", valor)}
-              min={8}
-              max={40}
-              passo={0.5}
-              unidade=" pt"
-              erro={erros.tamanhoFonte}
-            />
-            <CampoIntervalo
-              id={`entrelinha-${tipo}`}
-              rotulo="Espaço entre linhas"
-              valor={form.entrelinha}
-              onChange={(valor) => alterar("entrelinha", valor)}
-              min={1}
-              max={2.5}
-              passo={0.05}
-              unidade="×"
-              erro={erros.entrelinha}
-            />
-          </div>
-        </Secao>
-
-        <Secao
-          titulo="QR code de validação"
-          descricao={`Leva à página pública que confirma a autenticidade. Posição do canto superior esquerdo do QR, em milímetros a partir das bordas (a página tem ${pagina.largura} × ${pagina.altura} mm); o código de validação sai escrito embaixo, na mesma cor. O QR não tem fundo próprio: escolha uma cor que contraste bem com a imagem de fundo nesse ponto, senão a leitura pela câmera pode falhar.`}
-        >
-          <div className={styles.gradeCampos}>
-            <CampoIntervalo
-              id={`esquerda-qr-${tipo}`}
-              rotulo="Distância da esquerda"
-              valor={form.esquerdaQr}
-              onChange={(valor) => alterar("esquerdaQr", valor)}
-              min={0}
-              max={limitesQr.esquerda}
-              passo={0.5}
-              unidade=" mm"
-              erro={erros.esquerdaQr}
-            />
-            <CampoIntervalo
-              id={`topo-qr-${tipo}`}
-              rotulo="Distância do topo"
-              valor={form.topoQr}
-              onChange={(valor) => alterar("topoQr", valor)}
-              min={0}
-              max={limitesQr.topo}
-              passo={0.5}
-              unidade=" mm"
-              erro={erros.topoQr}
-            />
-            <CampoIntervalo
-              id={`tamanho-qr-${tipo}`}
-              rotulo="Tamanho"
-              valor={form.tamanhoQr}
-              onChange={alterarTamanhoQr}
-              min={15}
-              max={60}
-              unidade=" mm"
-              erro={erros.tamanhoQr}
-            />
-            <CampoSelecao
-              id={`codigo-qr-${tipo}`}
-              rotulo="Código embaixo do QR"
-              value={form.alinhamentoCodigoQr}
-              onChange={(evento) => alterar("alinhamentoCodigoQr", evento.target.value)}
-            >
-              {OPCOES_CODIGO_QR.map((opcao) => (
-                <option key={opcao.valor} value={opcao.valor}>
-                  {opcao.rotulo}
-                </option>
-              ))}
-            </CampoSelecao>
-            <div className={stylesCampo.grupo}>
-              <label htmlFor={`cor-qr-${tipo}`} className={stylesCampo.rotulo}>
-                Cor do QR code
-              </label>
-              <div className={styles.linhaCor}>
-                <input
-                  id={`cor-qr-${tipo}`}
-                  type="color"
-                  className={styles.seletorCor}
-                  value={form.corQr || "#000000"}
-                  onChange={(evento) => alterar("corQr", evento.target.value.toUpperCase())}
-                />
-                <code className={styles.valorCor}>{form.corQr || "#000000"}</code>
-              </div>
-            </div>
-          </div>
-        </Secao>
-        </>
         )}
 
         {!modoLayout && !TIPOS_SEM_CARGA.includes(tipo) && (
@@ -738,6 +465,274 @@ export default function ModeloCertificadoForm({
             )}
           </Secao>
         )}
+
+        <Secao
+          titulo={modoLayout ? "Layout padrão da edição" : "Layout"}
+          descricao={
+            modoLayout
+              ? "Fundo, área do texto, tipografia e QR code compartilhados pelos modelos que usam o padrão."
+              : layoutPadrao?.salvo
+                ? "Fundo, área do texto, tipografia e QR code: use o layout padrão da edição ou personalize este modelo."
+                : "Fundo, área do texto, tipografia e QR code deste modelo. Para reaproveitá-los nos outros, salve um layout padrão na aba Layout padrão."
+          }
+        >
+          {!modoLayout && layoutPadrao && (layoutPadrao.salvo || usaPadrao) && (
+            <CampoRadioSecao
+              id={`layout-${tipo}`}
+              valor={usaPadrao ? "PADRAO" : "PROPRIO"}
+              onChange={(valor) => escolherLayout(valor === "PADRAO")}
+              opcoes={[
+                { valor: "PADRAO", rotulo: "Usar o layout padrão da edição" },
+                { valor: "PROPRIO", rotulo: "Personalizar este modelo" },
+              ]}
+            />
+          )}
+          {!usaPadrao && (
+            <>
+        <Secao
+          aninhada
+          titulo="Imagem de fundo"
+          descricao={
+            documento.timbrado
+              ? `O papel timbrado da ${documento.curto} (cabeçalho, logos, assinaturas). O texto e o QR code são desenhados por cima.`
+              : "A arte do certificado (bordas, logos, assinaturas). O texto e o QR code são desenhados por cima."
+          }
+        >
+          <CampoLogo
+            id={`fundo-${tipo}`}
+            rotulo="Arquivo"
+            valor={form.imagemFundo}
+            onChange={alterarFundo}
+            dimensaoMax={Math.max(pagina.fundoRecomendado.largura, pagina.fundoRecomendado.altura)}
+            tamanhoMaxArquivo={TAMANHO_MAX_FUNDO}
+            textoItem="imagem"
+            forcarJpeg
+          />
+          <div className={styles.orientacaoFundo}>
+            <p>
+              <strong>
+                Tamanho recomendado: {pagina.fundoRecomendado.largura} × {pagina.fundoRecomendado.altura} px
+              </strong>{" "}
+              — A4 {orientacao} ({pagina.largura} × {pagina.altura} mm) a 300 dpi, qualidade de impressão.
+            </p>
+            <p>
+              Mínimo: {pagina.fundoMinimo.largura} × {pagina.fundoMinimo.altura} px (150 dpi). PNG ou JPG, até 20 MB.
+              Mantenha a proporção do A4 {orientacao} e deixe livre a área onde vão o texto e o QR code.
+            </p>
+          </div>
+          {form.imagemFundo && dimensoes && (
+            <p className={styles.textoApoio}>
+              Imagem enviada: {dimensoes.largura} × {dimensoes.altura} px
+              {avisos.length === 0 ? " — tamanho adequado." : "."}
+            </p>
+          )}
+          {avisos.map((aviso) => (
+            <p key={aviso} className={styles.aviso} role="status">
+              {aviso}
+            </p>
+          ))}
+        </Secao>
+        <Secao
+          aninhada
+          titulo="Área do texto"
+          descricao={`Distância de cada borda da página até o texto, em milímetros (a página tem ${pagina.largura} × ${pagina.altura} mm). A área aparece tracejada na prévia.`}
+        >
+          <div className={styles.gradeCampos}>
+            <CampoIntervalo
+              id={`margem-superior-${tipo}`}
+              rotulo="Superior"
+              valor={form.margemSuperior}
+              onChange={(valor) => alterar("margemSuperior", valor)}
+              min={0}
+              max={pagina.altura - 30}
+              unidade=" mm"
+              erro={erros.margemSuperior}
+            />
+            <CampoIntervalo
+              id={`margem-inferior-${tipo}`}
+              rotulo="Inferior"
+              valor={form.margemInferior}
+              onChange={(valor) => alterar("margemInferior", valor)}
+              min={0}
+              max={pagina.altura - 30}
+              unidade=" mm"
+              erro={erros.margemInferior}
+            />
+            <CampoIntervalo
+              id={`margem-esquerda-${tipo}`}
+              rotulo="Esquerda"
+              valor={form.margemEsquerda}
+              onChange={(valor) => alterar("margemEsquerda", valor)}
+              min={0}
+              max={pagina.largura - 37}
+              unidade=" mm"
+              erro={erros.margemEsquerda}
+            />
+            <CampoIntervalo
+              id={`margem-direita-${tipo}`}
+              rotulo="Direita"
+              valor={form.margemDireita}
+              onChange={(valor) => alterar("margemDireita", valor)}
+              min={0}
+              max={pagina.largura - 37}
+              unidade=" mm"
+              erro={erros.margemDireita}
+            />
+            <CampoSelecao
+              id={`alinhamento-${tipo}`}
+              rotulo="Alinhamento do texto"
+              value={form.alinhamento}
+              onChange={(evento) => alterar("alinhamento", evento.target.value)}
+            >
+              {OPCOES_ALINHAMENTO.map((opcao) => (
+                <option key={opcao.valor} value={opcao.valor}>
+                  {opcao.rotulo}
+                </option>
+              ))}
+            </CampoSelecao>
+            <CampoSelecao
+              id={`vertical-${tipo}`}
+              rotulo="Posição vertical"
+              value={form.alinhamentoVertical}
+              onChange={(evento) => alterar("alinhamentoVertical", evento.target.value)}
+            >
+              {OPCOES_VERTICAL.map((opcao) => (
+                <option key={opcao.valor} value={opcao.valor}>
+                  {opcao.rotulo}
+                </option>
+              ))}
+            </CampoSelecao>
+          </div>
+        </Secao>
+
+        <Secao
+          aninhada
+          titulo="Tipografia"
+          descricao="Se o texto de alguém não couber na área, o PDF reduz a fonte automaticamente."
+        >
+          <div className={styles.gradeCampos}>
+            <CampoSelecao
+              id={`fonte-${tipo}`}
+              rotulo="Fonte"
+              value={form.fonte}
+              onChange={(evento) => alterar("fonte", evento.target.value)}
+            >
+              {OPCOES_FONTE.map((opcao) => (
+                <option key={opcao.valor} value={opcao.valor}>
+                  {opcao.rotulo}
+                </option>
+              ))}
+            </CampoSelecao>
+            <div className={stylesCampo.grupo}>
+              <label htmlFor={`cor-${tipo}`} className={stylesCampo.rotulo}>
+                Cor do texto
+              </label>
+              <div className={styles.linhaCor}>
+                <input
+                  id={`cor-${tipo}`}
+                  type="color"
+                  className={styles.seletorCor}
+                  value={form.corTexto}
+                  onChange={(evento) => alterar("corTexto", evento.target.value.toUpperCase())}
+                />
+                <code className={styles.valorCor}>{form.corTexto}</code>
+              </div>
+            </div>
+            <CampoIntervalo
+              id={`tamanho-${tipo}`}
+              rotulo="Tamanho"
+              valor={form.tamanhoFonte}
+              onChange={(valor) => alterar("tamanhoFonte", valor)}
+              min={8}
+              max={40}
+              passo={0.5}
+              unidade=" pt"
+              erro={erros.tamanhoFonte}
+            />
+            <CampoIntervalo
+              id={`entrelinha-${tipo}`}
+              rotulo="Espaço entre linhas"
+              valor={form.entrelinha}
+              onChange={(valor) => alterar("entrelinha", valor)}
+              min={1}
+              max={2.5}
+              passo={0.05}
+              unidade="×"
+              erro={erros.entrelinha}
+            />
+          </div>
+        </Secao>
+
+        <Secao
+          aninhada
+          titulo="QR code de validação"
+          descricao={`Leva à página pública que confirma a autenticidade. Posição do canto superior esquerdo do QR, em milímetros a partir das bordas (a página tem ${pagina.largura} × ${pagina.altura} mm); o código de validação sai escrito embaixo, na mesma cor. O QR não tem fundo próprio: escolha uma cor que contraste bem com a imagem de fundo nesse ponto, senão a leitura pela câmera pode falhar.`}
+        >
+          <div className={styles.gradeCampos}>
+            <CampoIntervalo
+              id={`esquerda-qr-${tipo}`}
+              rotulo="Distância da esquerda"
+              valor={form.esquerdaQr}
+              onChange={(valor) => alterar("esquerdaQr", valor)}
+              min={0}
+              max={limitesQr.esquerda}
+              passo={0.5}
+              unidade=" mm"
+              erro={erros.esquerdaQr}
+            />
+            <CampoIntervalo
+              id={`topo-qr-${tipo}`}
+              rotulo="Distância do topo"
+              valor={form.topoQr}
+              onChange={(valor) => alterar("topoQr", valor)}
+              min={0}
+              max={limitesQr.topo}
+              passo={0.5}
+              unidade=" mm"
+              erro={erros.topoQr}
+            />
+            <CampoIntervalo
+              id={`tamanho-qr-${tipo}`}
+              rotulo="Tamanho"
+              valor={form.tamanhoQr}
+              onChange={alterarTamanhoQr}
+              min={15}
+              max={60}
+              unidade=" mm"
+              erro={erros.tamanhoQr}
+            />
+            <CampoSelecao
+              id={`codigo-qr-${tipo}`}
+              rotulo="Código embaixo do QR"
+              value={form.alinhamentoCodigoQr}
+              onChange={(evento) => alterar("alinhamentoCodigoQr", evento.target.value)}
+            >
+              {OPCOES_CODIGO_QR.map((opcao) => (
+                <option key={opcao.valor} value={opcao.valor}>
+                  {opcao.rotulo}
+                </option>
+              ))}
+            </CampoSelecao>
+            <div className={stylesCampo.grupo}>
+              <label htmlFor={`cor-qr-${tipo}`} className={stylesCampo.rotulo}>
+                Cor do QR code
+              </label>
+              <div className={styles.linhaCor}>
+                <input
+                  id={`cor-qr-${tipo}`}
+                  type="color"
+                  className={styles.seletorCor}
+                  value={form.corQr || "#000000"}
+                  onChange={(evento) => alterar("corQr", evento.target.value.toUpperCase())}
+                />
+                <code className={styles.valorCor}>{form.corQr || "#000000"}</code>
+              </div>
+            </div>
+          </div>
+        </Secao>
+            </>
+          )}
+        </Secao>
       </div>
 
       <aside className={styles.lateral} aria-label="Prévia e ações">
