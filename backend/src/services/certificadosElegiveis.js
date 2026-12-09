@@ -372,24 +372,31 @@ async function atuacaoAtividade(db, edicao) {
     }));
 }
 
-// Equipe do evento (MembroEquipe), cadastrada na tela de Certificados.
-async function equipeEvento(db, edicao) {
-  const membros = await db.membroEquipe.findMany({
-    where: { edicaoId: edicao.id },
-    select: { id: true, nome: true, funcao: true, cargaHoraria: true, usuario: { select: CAMPOS_USUARIO } },
-    orderBy: { nome: "asc" },
-  });
+// Equipe do evento (MembroEquipe), cadastrada na tela de Certificados. Sem
+// categoriaId, a equipe padrão; com ele, a lista de uma categoria extra (ex.:
+// "Intérprete de Libras"), cuja função padrão é o nome da categoria.
+async function equipeEvento(db, edicao, opcoes) {
+  const categoriaId = opcoes?.categoriaId ?? null;
+  const [membros, categoria] = await Promise.all([
+    db.membroEquipe.findMany({
+      where: { edicaoId: edicao.id, categoriaId },
+      select: { id: true, nome: true, funcao: true, cargaHoraria: true, usuario: { select: CAMPOS_USUARIO } },
+      orderBy: { nome: "asc" },
+    }),
+    categoriaId ? db.categoriaCertificado.findUnique({ where: { id: categoriaId }, select: { nome: true } }) : null,
+  ]);
   return membros
     .filter((m) => !m.usuario || contaValida(m.usuario))
     .map((m) => ({
       chave: chaveEquipe(m.id),
       usuarioId: m.usuario?.id || null,
       membroEquipeId: m.id,
+      categoriaId,
       dados: {
         ...dadosEdicao(edicao),
         nome: m.nome,
         documento: formatarDocumento(m.usuario),
-        funcao: m.funcao || "",
+        funcao: m.funcao || categoria?.nome || "",
         cargaHoraria: m.cargaHoraria ?? null,
       },
     }));
@@ -452,8 +459,12 @@ const POR_TIPO = {
   CARTA_ACEITE: cartaAceite,
 };
 
+// tipo aceita também o "slot" de uma categoria de equipe
+// ("EQUIPE_EVENTO:<categoriaId>").
 async function listarElegiveis(db, edicao, tipo, opcoes) {
-  return POR_TIPO[tipo](db, edicao, opcoes);
+  const [tipoBase, categoriaId] = String(tipo).split(":");
+  if (categoriaId) return POR_TIPO[tipoBase](db, edicao, { ...opcoes, categoriaId });
+  return POR_TIPO[tipoBase](db, edicao, opcoes);
 }
 
 // Inclusão manual pela organização (fora da regra): monta o mesmo snapshot

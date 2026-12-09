@@ -1,6 +1,8 @@
+const { z } = require("zod");
 const asyncHandler = require("../utils/asyncHandler");
 const {
-  tipoCertificadoSchema,
+  slotCertificadoSchema,
+  categoriaCertificadoSchema,
   modeloCertificadoSchema,
   liberacaoSchema,
   criterioPresencaSchema,
@@ -18,6 +20,7 @@ const {
 } = require("../validators/certificados.validators");
 const certificadosService = require("../services/certificados.service");
 const ErroHttp = require("../utils/erroHttp");
+const { separarSlot } = require("../utils/slotCertificado");
 
 // A carta de aceite tem tela própria em Submissões › Carta de aceite
 // (cartasAceite.controller.js), com a permissão da seção de Resultado.
@@ -40,29 +43,34 @@ const listar = asyncHandler(async (req, res) => {
   return res.json(await certificadosService.listar(req.params.edicaoId));
 });
 
-const salvarModelo = asyncHandler(async (req, res) => {
-  const tipo = tipoCertificadoSchema.parse(req.params.tipo);
+// O :tipo da URL é um slot: o tipo ou "EQUIPE_EVENTO:<categoriaId>".
+function lerSlot(req) {
+  const slot = slotCertificadoSchema.parse(req.params.tipo);
+  const { tipo } = separarSlot(slot);
   exigirTipoDestaTela(tipo);
+  return { slot, tipo };
+}
+
+const salvarModelo = asyncHandler(async (req, res) => {
+  const { slot, tipo } = lerSlot(req);
   const dados = modeloCertificadoSchema(tipo).parse(req.body);
-  const modelo = await certificadosService.salvarModelo(req.params.edicaoId, tipo, dados);
+  const modelo = await certificadosService.salvarModelo(req.params.edicaoId, slot, dados);
   return res.json({ modelo, mensagem: "Modelo do certificado salvo." });
 });
 
 const previa = asyncHandler(async (req, res) => {
-  const tipo = tipoCertificadoSchema.parse(req.params.tipo);
-  exigirTipoDestaTela(tipo);
+  const { slot, tipo } = lerSlot(req);
   const dados = modeloCertificadoSchema(tipo).parse(req.body);
   const simulacao = simulacaoPreviaSchema.parse(req.body.simulacao);
   const quantidade = quantidadeVersoPreviaSchema.parse(req.body.quantidadeAtividadesVerso);
-  const buffer = await certificadosService.previa(req.params.edicaoId, tipo, dados, simulacao, quantidade);
+  const buffer = await certificadosService.previa(req.params.edicaoId, slot, dados, simulacao, quantidade);
   return enviarPdf(res, { buffer, nomeArquivo: "previa-certificado.pdf" }, { inline: true });
 });
 
 const definirLiberacao = asyncHandler(async (req, res) => {
-  const tipo = tipoCertificadoSchema.parse(req.params.tipo);
-  exigirTipoDestaTela(tipo);
+  const { slot } = lerSlot(req);
   const { liberado } = liberacaoSchema.parse(req.body);
-  const modelo = await certificadosService.definirLiberacao(req.params.edicaoId, tipo, liberado);
+  const modelo = await certificadosService.definirLiberacao(req.params.edicaoId, slot, liberado);
   return res.json({
     modelo,
     mensagem: liberado
@@ -87,9 +95,8 @@ const salvarMinimoAvaliacoes = asyncHandler(async (req, res) => {
 });
 
 const gerar = asyncHandler(async (req, res) => {
-  const tipo = tipoCertificadoSchema.parse(req.params.tipo);
-  exigirTipoDestaTela(tipo);
-  const { criados, atualizados, vinculados = [], ambiguos = [] } = await certificadosService.gerar(req.params.edicaoId, tipo);
+  const { slot } = lerSlot(req);
+  const { criados, atualizados, vinculados = [], ambiguos = [] } = await certificadosService.gerar(req.params.edicaoId, slot);
   const partes = [
     `${criados} ${criados === 1 ? "certificado criado" : "certificados criados"}`,
     ...(atualizados > 0 ? [`${atualizados} ${atualizados === 1 ? "atualizado" : "atualizados"}`] : []),
@@ -140,14 +147,38 @@ const salvarMembroEquipe = asyncHandler(async (req, res) => {
   });
 });
 
+const criarCategoria = asyncHandler(async (req, res) => {
+  const dados = categoriaCertificadoSchema.parse(req.body);
+  const categoria = await certificadosService.criarCategoria(req.params.edicaoId, dados);
+  return res.status(201).json({ categoria, mensagem: "Certificado criado. Escreva o modelo e inclua as pessoas." });
+});
+
+const renomearCategoria = asyncHandler(async (req, res) => {
+  const dados = categoriaCertificadoSchema.parse(req.body);
+  const categoria = await certificadosService.renomearCategoria(req.params.edicaoId, req.params.id, dados);
+  return res.json({ categoria, mensagem: "Certificado renomeado." });
+});
+
+const excluirCategoria = asyncHandler(async (req, res) => {
+  await certificadosService.excluirCategoria(req.params.edicaoId, req.params.id);
+  return res.json({ mensagem: "Certificado excluído." });
+});
+
 const candidatosEquipeGestao = asyncHandler(async (req, res) => {
-  const candidatos = await certificadosService.candidatosEquipeGestao(req.params.edicaoId);
+  const candidatos = await certificadosService.candidatosEquipeGestao(
+    req.params.edicaoId,
+    z.string().uuid().safeParse(req.query.categoriaId).data ?? null
+  );
   return res.json({ candidatos });
 });
 
 const importarMembrosEquipe = asyncHandler(async (req, res) => {
-  const { usuarioIds } = importacaoEquipeSchema.parse(req.body);
-  const { incluidos, jaNaEquipe } = await certificadosService.importarMembrosEquipe(req.params.edicaoId, usuarioIds);
+  const { usuarioIds, categoriaId } = importacaoEquipeSchema.parse(req.body);
+  const { incluidos, jaNaEquipe } = await certificadosService.importarMembrosEquipe(
+    req.params.edicaoId,
+    usuarioIds,
+    categoriaId ?? null
+  );
   const partes = [
     incluidos === 1 ? "1 pessoa incluída na equipe do evento" : `${incluidos} pessoas incluídas na equipe do evento`,
   ];
@@ -175,7 +206,7 @@ const atualizarConvidado = asyncHandler(async (req, res) => {
 
 const enviarPorEmail = asyncHandler(async (req, res) => {
   const dados = envioEmailSchema.parse(req.body);
-  dados.tipos?.forEach(exigirTipoDestaTela);
+  dados.tipos?.forEach((slot) => exigirTipoDestaTela(separarSlot(slot).tipo));
   const { solicitados, semEmail } = await certificadosService.solicitarEnvioEmail(req.params.edicaoId, dados);
   const partes = [
     `${solicitados} ${solicitados === 1 ? "certificado será enviado" : "certificados serão enviados"} por e-mail em segundo plano`,
@@ -190,6 +221,9 @@ const retomarEnvioEmail = asyncHandler(async (req, res) => {
 });
 
 module.exports = {
+  criarCategoria,
+  renomearCategoria,
+  excluirCategoria,
   salvarMembroEquipe,
   candidatosEquipeGestao,
   importarMembrosEquipe,

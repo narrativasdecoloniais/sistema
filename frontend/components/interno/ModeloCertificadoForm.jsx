@@ -561,7 +561,7 @@ export default function ModeloCertificadoForm({
         </Secao>
 
         {!TIPOS_SEM_CARGA.includes(tipo) && (
-          <Secao titulo="Carga horária" descricao={AJUDA_CARGA[tipo]}>
+          <Secao titulo="Carga horária" descricao={AJUDA_CARGA[tipo.split(":")[0]]}>
             <div className={styles.campoCurto}>
               <CampoNumero
                 id={`carga-${tipo}`}

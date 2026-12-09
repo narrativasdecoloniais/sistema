@@ -33,7 +33,8 @@ function formatarData(valor) {
 
 const opcoesDe = (rotulos) => Object.entries(rotulos).map(([valor, rotulo]) => ({ valor, rotulo }));
 
-const COLUNAS = [
+// rotulos: tipo (ou categoria extra da equipe) → nome, vindo do servidor.
+const montarColunas = (rotulos) => [
   { chave: "nome", rotulo: "Nome", valor: (c) => c.nome },
   { chave: "email", rotulo: "E-mail", valor: (c) => c.email || null },
   {
@@ -41,8 +42,8 @@ const COLUNAS = [
     rotulo: "Tipo",
     valor: (c) => c.tipo,
     filtro: "select",
-    opcoes: opcoesDe(ROTULOS_TIPO_CERTIFICADO),
-    exportar: (c) => ROTULOS_TIPO_CERTIFICADO[c.tipo],
+    opcoes: opcoesDe(rotulos),
+    exportar: (c) => rotulos[c.tipo],
   },
   { chave: "referencia", rotulo: "Atividade / trabalho", valor: (c) => c.referencia || null },
   { chave: "carga", rotulo: "Carga horária", valor: (c) => c.cargaHoraria ?? null },
@@ -172,6 +173,8 @@ function ModalIncluirCertificado({ edicaoId, atividades, onFechar, onIncluido })
 
 export default function CertificadosEmitidosAba({ edicaoId, dados, recarregar }) {
   const { notificar } = useToast();
+  const rotulos = useMemo(() => Object.fromEntries(dados.tipos.map((t) => [t.tipo, t.rotulo])), [dados.tipos]);
+  const COLUNAS = useMemo(() => montarColunas(rotulos), [rotulos]);
   const tabela = useTabela(dados.certificados, COLUNAS);
   const selecao = useSelecaoLinhas(tabela);
   const [confirmacao, setConfirmacao] = useState(null);
@@ -270,7 +273,7 @@ export default function CertificadosEmitidosAba({ edicaoId, dados, recarregar })
 
   function confirmarGerar(tipo) {
     const resumo = dados.resumo[tipo];
-    const rotulo = ROTULOS_TIPO_CERTIFICADO[tipo];
+    const rotulo = rotulos[tipo];
     setConfirmacao({
       titulo: `Gerar certificados — ${rotulo}`,
       mensagem:
@@ -332,7 +335,7 @@ export default function CertificadosEmitidosAba({ edicaoId, dados, recarregar })
   }
 
   function confirmarLiberacao(tipo, liberar) {
-    const rotulo = ROTULOS_TIPO_CERTIFICADO[tipo];
+    const rotulo = rotulos[tipo];
     setConfirmacao({
       titulo: liberar ? `Liberar certificados — ${rotulo}` : `Ocultar certificados — ${rotulo}`,
       mensagem: liberar
@@ -388,7 +391,7 @@ export default function CertificadosEmitidosAba({ edicaoId, dados, recarregar })
           return (
             <article key={tipo} className={estilos.cartaoTipo}>
               <div className={estilos.cabecalhoCartao}>
-                <h3 className={estilos.tituloCartao}>{ROTULOS_TIPO_CERTIFICADO[tipo]}</h3>
+                <h3 className={estilos.tituloCartao}>{rotulos[tipo]}</h3>
                 <span className={modelo.liberadoEm ? styles.tag : estilos.tagNeutra}>
                   {modelo.liberadoEm ? `Liberado em ${formatarData(modelo.liberadoEm)}` : "Não liberado"}
                 </span>
@@ -547,7 +550,7 @@ export default function CertificadosEmitidosAba({ edicaoId, dados, recarregar })
                   <CelulaSelecao selecao={selecao} id={certificado.id} rotulo={`Selecionar ${certificado.nome}`} />
                   <td data-rotulo="Nome">{certificado.nome}</td>
                   <td data-rotulo="E-mail">{certificado.email || "—"}</td>
-                  <td data-rotulo="Tipo">{ROTULOS_TIPO_CERTIFICADO[certificado.tipo]}</td>
+                  <td data-rotulo="Tipo">{rotulos[certificado.tipo]}</td>
                   <td data-rotulo="Atividade / trabalho">{certificado.referencia || "—"}</td>
                   <td data-rotulo="Carga horária">{certificado.cargaHoraria != null ? `${certificado.cargaHoraria} h` : "—"}</td>
                   <td data-rotulo="Código">

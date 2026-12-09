@@ -2,6 +2,7 @@ const crypto = require("crypto");
 const sharp = require("sharp");
 const prisma = require("../config/prisma");
 const env = require("../config/env");
+const { slotDe, separarSlot } = require("../utils/slotCertificado");
 const ErroHttp = require("../utils/erroHttp");
 const storageService = require("./storage.service");
 const sanitizarTextoCertificado = require("../utils/sanitizarTextoCertificado");
@@ -92,6 +93,12 @@ const ROTULOS_TIPO = {
   DECLARACAO_MONITORIA: "Declaração de monitoria",
 };
 
+// Rótulo do certificado: a categoria extra da equipe usa o próprio nome.
+const rotuloDe = (certificado) => certificado.categoria?.nome || ROTULOS_TIPO[certificado.tipo];
+
+const TEXTO_PADRAO_CATEGORIA =
+  "<p>Certificamos que <strong>{{nome}}</strong> atuou como {{funcao}} no {{edicao}}, realizado {{periodoEvento}}, com carga horária de {{cargaHoraria}} horas.</p>";
+
 const TEXTOS_PADRAO = {
   PARTICIPACAO_EVENTO:
     "<p>Certificamos que <strong>{{nome}}</strong> participou do {{edicao}}, realizado {{periodoEvento}}, com carga horária de {{cargaHoraria}} horas.</p>",
@@ -166,14 +173,14 @@ const CAMPOS_LAYOUT = [
   "cargaHoraria",
 ];
 
-function modeloPadrao(tipo) {
+function modeloPadrao(tipo, deCategoria = false) {
   const modelo = {
     id: null,
     tipo,
     imagemFundo: null,
     larguraFundo: null,
     alturaFundo: null,
-    texto: TEXTOS_PADRAO[tipo],
+    texto: deCategoria ? TEXTO_PADRAO_CATEGORIA : TEXTOS_PADRAO[tipo],
     margemSuperior: 62,
     margemInferior: 45,
     margemEsquerda: 40,
@@ -201,7 +208,7 @@ function modeloPadrao(tipo) {
 }
 
 function projetarModelo(modelo) {
-  const { edicaoId, ...resto } = modelo;
+  const { edicaoId, categoriaChave, ...resto } = modelo;
   return { ...resto, salvo: Boolean(modelo.id) };
 }
 
@@ -316,15 +323,53 @@ function exigirTipo(tipo) {
   if (!TIPOS.includes(tipo)) throw new ErroHttp(404, "Tipo de certificado não encontrado.");
 }
 
-async function modelosDaEdicao(edicaoId, db = prisma) {
-  const salvos = await db.modeloCertificado.findMany({ where: { edicaoId } });
-  const porTipo = new Map(salvos.map((m) => [m.tipo, m]));
-  return Object.fromEntries(TIPOS.map((tipo) => [tipo, porTipo.get(tipo) || modeloPadrao(tipo)]));
+function categoriasDaEdicao(edicaoId, db = prisma) {
+  return db.categoriaCertificado.findMany({
+    where: { edicaoId },
+    select: { id: true, nome: true },
+    orderBy: [{ ordem: "asc" }, { nome: "asc" }],
+  });
 }
 
-async function modeloDoTipo(edicaoId, tipo, db = prisma) {
-  const salvo = await db.modeloCertificado.findUnique({ where: { edicaoId_tipo: { edicaoId, tipo } } });
-  return salvo || modeloPadrao(tipo);
+// Slot (tipo ou "EQUIPE_EVENTO:<categoria>") → { tipo, categoriaId, categoria }.
+// 404 se o tipo não existe ou a categoria não é desta edição.
+async function resolverSlot(edicaoId, slot, db = prisma) {
+  const { tipo, categoriaId } = separarSlot(slot);
+  exigirTipo(tipo);
+  if (!categoriaId) return { tipo, categoriaId: null, categoria: null };
+  const categoria =
+    tipo === "EQUIPE_EVENTO"
+      ? await db.categoriaCertificado.findFirst({ where: { id: categoriaId, edicaoId }, select: { id: true, nome: true } })
+      : null;
+  if (!categoria) throw new ErroHttp(404, "Categoria de certificado não encontrada.");
+  return { tipo, categoriaId, categoria };
+}
+
+const chaveModelo = (categoriaId) => categoriaId || "";
+
+// Um modelo por slot: os tipos fixos e uma entrada por categoria extra.
+async function modelosDaEdicao(edicaoId, db = prisma, categorias = null) {
+  const [salvos, listaCategorias] = await Promise.all([
+    db.modeloCertificado.findMany({ where: { edicaoId } }),
+    categorias ?? categoriasDaEdicao(edicaoId, db),
+  ]);
+  const porSlot = new Map(salvos.map((m) => [slotDe(m.tipo, m.categoriaId), m]));
+  return Object.fromEntries([
+    ...TIPOS.map((tipo) => [tipo, porSlot.get(tipo) || modeloPadrao(tipo)]),
+    ...listaCategorias.map((c) => {
+      const slot = slotDe("EQUIPE_EVENTO", c.id);
+      return [slot, porSlot.get(slot) || modeloPadrao("EQUIPE_EVENTO", true)];
+    }),
+  ]);
+}
+
+// slot: o tipo ou "EQUIPE_EVENTO:<categoriaId>".
+async function modeloDoTipo(edicaoId, slot, db = prisma) {
+  const { tipo, categoriaId } = separarSlot(slot);
+  const salvo = await db.modeloCertificado.findUnique({
+    where: { edicaoId_tipo_categoriaChave: { edicaoId, tipo, categoriaChave: chaveModelo(categoriaId) } },
+  });
+  return salvo || modeloPadrao(tipo, Boolean(categoriaId));
 }
 
 function cargaHorariaDe(modelo, dados) {
@@ -344,7 +389,7 @@ function referenciaDe(certificado) {
 }
 
 // Valores de exemplo da prévia (admin), com os dados reais da edição.
-function valoresExemplo(edicao, tipo, modelo) {
+function valoresExemplo(edicao, tipo, modelo, funcaoExemplo = null) {
   return {
     ...dadosEdicao(edicao),
     nome: "Maria da Silva Santos",
@@ -362,7 +407,7 @@ function valoresExemplo(edicao, tipo, modelo) {
     trabalhosAvaliados: "5",
     areas: "Educação e relações étnico-raciais",
     funcoes: "Credenciamento e Apoio às atividades",
-    funcao: tipo === "EQUIPE_EVENTO" ? "Comissão Organizadora" : "Mediadora",
+    funcao: funcaoExemplo || (tipo === "EQUIPE_EVENTO" ? "Comissão Organizadora" : "Mediadora"),
     dataResultado: formatarDataLongaBrasilia(
       (liberadoComResultado(tipo) ? marcoLiberacao(edicao, tipo) : edicao.resultadoDivulgadoEm) || new Date()
     ),
@@ -511,13 +556,18 @@ function situacaoEmail(certificado) {
 
 async function listar(edicaoId) {
   const edicao = await buscarEdicao(edicaoId);
-  const [modelos, certificados, elegiveisPorTipo, simulacoes, atividadesVerso, atividades, equipe, convidados] = await Promise.all([
-    modelosDaEdicao(edicaoId),
+  const categorias = await categoriasDaEdicao(edicaoId);
+  // Tipos fixos da tela + uma entrada por categoria extra da equipe.
+  const slots = [...TIPOS_TELA_CERTIFICADOS, ...categorias.map((c) => slotDe("EQUIPE_EVENTO", c.id))];
+  const nomeDaCategoria = new Map(categorias.map((c) => [c.id, c.nome]));
+  const [modelos, certificados, elegiveisPorSlot, simulacoes, atividadesVerso, atividades, equipe, convidados] = await Promise.all([
+    modelosDaEdicao(edicaoId, prisma, categorias),
     prisma.certificado.findMany({
       where: { edicaoId, tipo: { in: TIPOS_TELA_CERTIFICADOS } },
       select: {
         id: true,
         tipo: true,
+        categoriaId: true,
         chave: true,
         codigo: true,
         origem: true,
@@ -532,7 +582,7 @@ async function listar(edicaoId) {
       },
       orderBy: { emitidoEm: "desc" },
     }),
-    Promise.all(TIPOS_TELA_CERTIFICADOS.map((tipo) => listarElegiveis(prisma, edicao, tipo))),
+    Promise.all(slots.map((slot) => listarElegiveis(prisma, edicao, slot))),
     simulacoesDaEdicao(edicaoId, TIPOS_TELA_CERTIFICADOS),
     atividadesExemplo(edicaoId),
     // Pra inclusão manual de presença.
@@ -541,38 +591,55 @@ async function listar(edicaoId) {
     listarConvidados(edicaoId),
   ]);
 
-    const chavesElegiveis = Object.fromEntries(
-    TIPOS_TELA_CERTIFICADOS.map((tipo, i) => [tipo, new Set(elegiveisPorTipo[i].map((item) => item.chave))])
+  // Nas categorias o tipo base é EQUIPE_EVENTO; a tela as trata como mais um
+  // tipo, identificado pelo slot.
+  const slotDoCertificado = (c) => slotDe(c.tipo, c.categoriaId);
+  const chavesElegiveis = Object.fromEntries(
+    slots.map((slot, i) => [slot, new Set(elegiveisPorSlot[i].map((item) => item.chave))])
   );
 
   const resumo = Object.fromEntries(
-    TIPOS_TELA_CERTIFICADOS.map((tipo) => {
-      const doTipo = certificados.filter((c) => c.tipo === tipo);
+    slots.map((slot) => {
+      const doTipo = certificados.filter((c) => slotDoCertificado(c) === slot);
       const chavesEmitidas = new Set(doTipo.map((c) => c.chave));
       const ativos = doTipo.filter((c) => !c.revogadoEm);
       return [
-        tipo,
+        slot,
         {
-          elegiveis: chavesElegiveis[tipo].size,
-          novos: [...chavesElegiveis[tipo]].filter((chave) => !chavesEmitidas.has(chave)).length,
+          elegiveis: chavesElegiveis[slot].size,
+          novos: [...chavesElegiveis[slot]].filter((chave) => !chavesEmitidas.has(chave)).length,
           emitidos: ativos.length,
           revogados: doTipo.length - ativos.length,
-          foraDaRegra: ativos.filter((c) => c.origem === "REGRA" && !chavesElegiveis[tipo].has(c.chave)).length,
+          foraDaRegra: ativos.filter((c) => c.origem === "REGRA" && !chavesElegiveis[slot].has(c.chave)).length,
         },
       ];
     })
   );
 
+  const categoriaDoSlot = (slot) => nomeDaCategoria.get(separarSlot(slot).categoriaId) || null;
+
   return {
     edicao: { id: edicao.id, nome: edicao.nome },
     criterioPresenca: edicao.certificadoPresencaCriterio,
     minimoAvaliacoes: edicao.certificadoAvaliadorMinimo,
-    tipos: TIPOS_TELA_CERTIFICADOS.map((tipo) => ({ tipo, rotulo: ROTULOS_TIPO[tipo] })),
+    tipos: slots.map((slot) => {
+      const nomeCategoria = categoriaDoSlot(slot);
+      return { tipo: slot, rotulo: nomeCategoria || ROTULOS_TIPO[slot], categoria: Boolean(nomeCategoria) };
+    }),
+    categorias,
     atividades,
-    modelos: Object.fromEntries(TIPOS_TELA_CERTIFICADOS.map((tipo) => [tipo, projetarModelo(modelos[tipo])])),
-    marcadores: MARCADORES_POR_TIPO,
-    exemplos: Object.fromEntries(TIPOS_TELA_CERTIFICADOS.map((tipo) => [tipo, valoresExemplo(edicao, tipo, modelos[tipo])])),
-    simulacoes,
+    modelos: Object.fromEntries(slots.map((slot) => [slot, projetarModelo(modelos[slot])])),
+    marcadores: {
+      ...MARCADORES_POR_TIPO,
+      ...Object.fromEntries(categorias.map((c) => [slotDe("EQUIPE_EVENTO", c.id), MARCADORES_POR_TIPO.EQUIPE_EVENTO])),
+    },
+    exemplos: Object.fromEntries(
+      slots.map((slot) => [slot, valoresExemplo(edicao, separarSlot(slot).tipo, modelos[slot], categoriaDoSlot(slot))])
+    ),
+    simulacoes: {
+      ...simulacoes,
+      ...Object.fromEntries(categorias.map((c) => [slotDe("EQUIPE_EVENTO", c.id), simulacoes.EQUIPE_EVENTO])),
+    },
     // Prévia do verso do certificado de participação.
     atividadesExemploVerso: atividadesVerso,
     resumo,
@@ -583,24 +650,27 @@ async function listar(edicaoId) {
       pendentes: certificados.filter((c) => situacaoEmail(c) === "PENDENTE" && !c.revogadoEm).length,
       comErro: certificados.filter((c) => situacaoEmail(c) === "ERRO" && !c.revogadoEm).length,
     },
-    certificados: certificados.map((c) => ({
-      id: c.id,
-      tipo: c.tipo,
-      codigo: formatarCodigo(c.codigo),
-      nome: c.dados?.nome || "",
-      email: emailDestino(c),
-      situacaoEmail: situacaoEmail(c),
-      emailEnviadoEm: c.emailEnviadoEm,
-      emailErro: c.emailErro,
-      referencia: referenciaDe(c),
-      cargaHoraria: cargaHorariaDe(modelos[c.tipo], c.dados),
-      origem: c.origem,
-      revogadoEm: c.revogadoEm,
-      motivoRevogacao: c.motivoRevogacao,
-      emitidoEm: c.emitidoEm,
-      liberado: Boolean(modelos[c.tipo].liberadoEm),
-      foraDaRegra: c.origem === "REGRA" && !c.revogadoEm && !chavesElegiveis[c.tipo].has(c.chave),
-    })),
+    certificados: certificados.map((c) => {
+      const slot = slotDoCertificado(c);
+      return {
+        id: c.id,
+        tipo: slot,
+        codigo: formatarCodigo(c.codigo),
+        nome: c.dados?.nome || "",
+        email: emailDestino(c),
+        situacaoEmail: situacaoEmail(c),
+        emailEnviadoEm: c.emailEnviadoEm,
+        emailErro: c.emailErro,
+        referencia: referenciaDe(c),
+        cargaHoraria: cargaHorariaDe(modelos[slot], c.dados),
+        origem: c.origem,
+        revogadoEm: c.revogadoEm,
+        motivoRevogacao: c.motivoRevogacao,
+        emitidoEm: c.emitidoEm,
+        liberado: Boolean(modelos[slot]?.liberadoEm),
+        foraDaRegra: c.origem === "REGRA" && !c.revogadoEm && !chavesElegiveis[slot]?.has(c.chave),
+      };
+    }),
   };
 }
 
@@ -624,11 +694,14 @@ function validarTexto(tipo, texto) {
   return sanitizado;
 }
 
-async function salvarModelo(edicaoId, tipo, corpo) {
-  exigirTipo(tipo);
+async function salvarModelo(edicaoId, slot, corpo) {
   await buscarEdicao(edicaoId);
+  const { tipo, categoriaId } = await resolverSlot(edicaoId, slot);
+  const categoriaChave = chaveModelo(categoriaId);
   const texto = validarTexto(tipo, corpo.texto);
-  const atual = await prisma.modeloCertificado.findUnique({ where: { edicaoId_tipo: { edicaoId, tipo } } });
+  const atual = await prisma.modeloCertificado.findUnique({
+    where: { edicaoId_tipo_categoriaChave: { edicaoId, tipo, categoriaChave } },
+  });
 
   let imagem = {
     imagemFundo: atual?.imagemFundo ?? null,
@@ -695,8 +768,8 @@ async function salvarModelo(edicaoId, tipo, corpo) {
   let modelo;
   try {
     modelo = await prisma.modeloCertificado.upsert({
-      where: { edicaoId_tipo: { edicaoId, tipo } },
-      create: { ...modeloSemMeta(modeloPadrao(tipo)), ...dados, edicaoId, tipo },
+      where: { edicaoId_tipo_categoriaChave: { edicaoId, tipo, categoriaChave } },
+      create: { ...modeloSemMeta(modeloPadrao(tipo)), ...dados, edicaoId, tipo, categoriaId, categoriaChave },
       update: dados,
     });
   } catch (erro) {
@@ -750,15 +823,15 @@ async function versoDoCertificado(tipo, modelo, valores, atividades, criterio) {
 }
 
 function modeloSemMeta(modelo) {
-  const { id, tipo, liberadoEm, updatedAt, ...resto } = modelo;
+  const { id, tipo, categoriaId, categoriaChave, liberadoEm, updatedAt, ...resto } = modelo;
   return resto;
 }
 
 // PDF de exemplo com o modelo ainda não salvo (o que está no formulário).
-async function previa(edicaoId, tipo, corpo, simulacao = null, quantidadeAtividadesVerso = null) {
-  exigirTipo(tipo);
+async function previa(edicaoId, slot, corpo, simulacao = null, quantidadeAtividadesVerso = null) {
   const edicao = await buscarEdicao(edicaoId);
-  const atual = await modeloDoTipo(edicaoId, tipo);
+  const { tipo, categoria } = await resolverSlot(edicaoId, slot);
+  const atual = await modeloDoTipo(edicaoId, slot);
 
   let imagemFundo = null;
   if (typeof corpo.imagemFundo === "string" && corpo.imagemFundo.startsWith("data:")) {
@@ -770,7 +843,8 @@ async function previa(edicaoId, tipo, corpo, simulacao = null, quantidadeAtivida
   }
 
   const modelo = { ...atual, ...corpo, texto: sanitizarTextoCertificado(corpo.texto) };
-  const valores = { ...valoresExemplo(edicao, tipo, modelo), ...valoresSimulados(tipo, simulacao) };
+
+  const valores = { ...valoresExemplo(edicao, tipo, modelo, categoria?.nome), ...valoresSimulados(tipo, simulacao) };
   if (corpo.imagemFundoVerso === undefined) modelo.imagemFundoVerso = atual.imagemFundoVerso;
   else if (typeof corpo.imagemFundoVerso === "string" && corpo.imagemFundoVerso.startsWith("data:")) {
     // Fundo do verso ainda não salvo: normalizado e usado direto, sem subir.
@@ -792,14 +866,14 @@ async function previa(edicaoId, tipo, corpo, simulacao = null, quantidadeAtivida
     codigo: valores.codigo,
     urlValidacao: urlValidacao("ABCDEFGHJKMN"),
     imagemFundo,
-    titulo: `Prévia — ${ROTULOS_TIPO[tipo]}`,
+    titulo: `Prévia — ${categoria?.nome || ROTULOS_TIPO[tipo]}`,
     pagina: paginaCertificado(tipo),
     verso,
   });
 }
 
-async function definirLiberacao(edicaoId, tipo, liberado) {
-  exigirTipo(tipo);
+async function definirLiberacao(edicaoId, slot, liberado) {
+  const { tipo, categoriaId } = await resolverSlot(edicaoId, slot);
   if (liberadoComResultado(tipo)) {
     throw new ErroHttp(
       409,
@@ -809,7 +883,9 @@ async function definirLiberacao(edicaoId, tipo, liberado) {
     );
   }
   await buscarEdicao(edicaoId);
-  const modelo = await prisma.modeloCertificado.findUnique({ where: { edicaoId_tipo: { edicaoId, tipo } } });
+  const modelo = await prisma.modeloCertificado.findUnique({
+    where: { edicaoId_tipo_categoriaChave: { edicaoId, tipo, categoriaChave: chaveModelo(categoriaId) } },
+  });
   if (!modelo) throw new ErroHttp(409, "Salve o modelo deste tipo antes de liberar os certificados.");
   const atualizado = await prisma.modeloCertificado.update({
     where: { id: modelo.id },
@@ -825,16 +901,16 @@ async function definirLiberacao(edicaoId, tipo, liberado) {
 // Cria os certificados de quem tem direito e ainda não tem, e atualiza o
 // snapshot dos já emitidos (não revogados). Revogados continuam revogados;
 // quem deixou de ter direito não é apagado — aparece como "fora da regra".
-async function gerar(edicaoId, tipo) {
-  exigirTipo(tipo);
+async function gerar(edicaoId, slot) {
   const edicao = await buscarEdicao(edicaoId);
+  const { tipo, categoriaId } = await resolverSlot(edicaoId, slot);
   if (liberadoComResultado(tipo) && !marcoLiberacao(edicao, tipo)) {
     throw new ErroHttp(409, MARCO_PENDENTE[tipo]);
   }
   // Antes de listar quem tem direito, liga à conta as pessoas das atividades
   // que ainda não têm conta nem e-mail (senão não há como emitir para elas).
   const vinculo = tipo === "ATUACAO_ATIVIDADE" ? await vincularConvidadosPorNome(edicaoId) : null;
-  const elegiveis = await listarElegiveis(prisma, edicao, tipo);
+  const elegiveis = await listarElegiveis(prisma, edicao, slot);
   const resultado = await prisma.$transaction((tx) => aplicarElegiveis(tx, edicaoId, tipo, elegiveis), { timeout: 60000 });
   return vinculo ? { ...resultado, ...vinculo } : resultado;
 }
@@ -894,7 +970,7 @@ async function vincularConvidadosPorNome(edicaoId) {
 async function aplicarElegiveis(tx, edicaoId, tipo, elegiveis) {
   const existentes = await tx.certificado.findMany({
     where: { edicaoId, tipo, chave: { in: elegiveis.map((item) => item.chave) } },
-    select: { id: true, chave: true, revogadoEm: true, dados: true, usuarioId: true },
+    select: { id: true, chave: true, revogadoEm: true, dados: true, usuarioId: true, categoriaId: true },
   });
   const porChave = new Map(existentes.map((c) => [c.chave, c]));
 
@@ -908,11 +984,13 @@ async function aplicarElegiveis(tx, edicaoId, tipo, elegiveis) {
     }
     if (atual.revogadoEm) continue;
     const mudou =
-      JSON.stringify(atual.dados) !== JSON.stringify(item.dados) || atual.usuarioId !== (item.usuarioId ?? null);
+      JSON.stringify(atual.dados) !== JSON.stringify(item.dados) ||
+      atual.usuarioId !== (item.usuarioId ?? null) ||
+      atual.categoriaId !== (item.categoriaId ?? null);
     if (mudou) {
       await tx.certificado.update({
         where: { id: atual.id },
-        data: { dados: item.dados, usuarioId: item.usuarioId ?? null },
+        data: { dados: item.dados, usuarioId: item.usuarioId ?? null, categoriaId: item.categoriaId ?? null },
       });
       atualizados += 1;
     }
@@ -930,6 +1008,7 @@ async function aplicarElegiveis(tx, edicaoId, tipo, elegiveis) {
         submissaoAutorId: item.submissaoAutorId ?? null,
         atividadePessoaId: item.atividadePessoaId ?? null,
         membroEquipeId: item.membroEquipeId ?? null,
+        categoriaId: item.categoriaId ?? null,
         atividadeId: item.atividadeId ?? null,
         origem: "REGRA",
         dados: item.dados,
@@ -1017,6 +1096,20 @@ async function incluirManual(edicaoId, { tipo, usuarioId, atividadeId }) {
   });
 }
 
+// Condição do Prisma para uma lista de slots (tipo ou "EQUIPE_EVENTO:<categoria>").
+function filtroSlots(slots) {
+  return slots.map((slot) => {
+    const { tipo, categoriaId } = separarSlot(slot);
+    return { tipo, categoriaId };
+  });
+}
+
+// Todos os slots da tela de Certificados da edição: tipos fixos + categorias.
+async function slotsDaTela(edicaoId) {
+  const categorias = await categoriasDaEdicao(edicaoId);
+  return [...TIPOS_TELA_CERTIFICADOS, ...categorias.map((c) => slotDe("EQUIPE_EVENTO", c.id))];
+}
+
 // tipos: os que a tela que chamou pode mexer (Certificados não mexe nas
 // cartas de aceite e vice-versa — permissões de seções diferentes).
 async function buscarDaEdicao(edicaoId, id, tipos = TIPOS_TELA_CERTIFICADOS) {
@@ -1089,7 +1182,7 @@ async function montarPdf(certificado, modelo) {
 // conferência.
 async function pdfAdmin(edicaoId, id, tipos) {
   const certificado = await buscarDaEdicao(edicaoId, id, tipos);
-  return montarPdf(certificado, await modeloDoTipo(edicaoId, certificado.tipo));
+  return montarPdf(certificado, await modeloDoTipo(edicaoId, slotDe(certificado.tipo, certificado.categoriaId)));
 }
 
 // ---------------------------------------------------------------------------
@@ -1127,12 +1220,12 @@ async function modelosLiberados(edicaoIds) {
     }),
   ]);
   const mapa = new Map(
-    modelos.filter((m) => !liberadoComResultado(m.tipo)).map((m) => [`${m.edicaoId}:${m.tipo}`, m])
+    modelos.filter((m) => !liberadoComResultado(m.tipo)).map((m) => [`${m.edicaoId}:${slotDe(m.tipo, m.categoriaId)}`, m])
   );
   for (const edicao of edicoes) {
     for (const tipo of TIPOS_LIBERADOS_COM_RESULTADO) {
       if (!marcoLiberacao(edicao, tipo)) continue;
-      const salvo = modelos.find((m) => m.edicaoId === edicao.id && m.tipo === tipo);
+      const salvo = modelos.find((m) => m.edicaoId === edicao.id && m.tipo === tipo && !m.categoriaId);
       mapa.set(`${edicao.id}:${tipo}`, comLiberacaoDaEdicao(salvo || { ...modeloPadrao(tipo), edicaoId: edicao.id }, edicao));
     }
   }
@@ -1146,6 +1239,8 @@ async function listarDoParticipante(usuarioId) {
     select: {
       id: true,
       tipo: true,
+      categoriaId: true,
+      categoria: { select: { nome: true } },
       codigo: true,
       dados: true,
       emitidoEm: true,
@@ -1157,14 +1252,14 @@ async function listarDoParticipante(usuarioId) {
   const liberados = await modelosLiberados([...new Set(certificados.map((c) => c.edicaoId))]);
 
   return certificados
-    .filter((c) => liberados.has(`${c.edicaoId}:${c.tipo}`))
+    .filter((c) => liberados.has(`${c.edicaoId}:${slotDe(c.tipo, c.categoriaId)}`))
     .map((c) => ({
       id: c.id,
       tipo: c.tipo,
-      rotuloTipo: ROTULOS_TIPO[c.tipo],
+      rotuloTipo: rotuloDe(c),
       codigo: formatarCodigo(c.codigo),
       referencia: referenciaDe(c),
-      cargaHoraria: cargaHorariaDe(liberados.get(`${c.edicaoId}:${c.tipo}`), c.dados),
+      cargaHoraria: cargaHorariaDe(liberados.get(`${c.edicaoId}:${slotDe(c.tipo, c.categoriaId)}`), c.dados),
       emitidoEm: c.emitidoEm,
       edicao: c.edicao,
     }))
@@ -1174,7 +1269,7 @@ async function listarDoParticipante(usuarioId) {
 async function pdfDoParticipante(usuarioId, id) {
   const certificado = await prisma.certificado.findFirst({ where: { id, ...filtroDoUsuario(usuarioId) } });
   if (!certificado) throw new ErroHttp(404, "Certificado não encontrado.");
-  const modelo = (await modelosLiberados([certificado.edicaoId])).get(`${certificado.edicaoId}:${certificado.tipo}`);
+  const modelo = (await modelosLiberados([certificado.edicaoId])).get(`${certificado.edicaoId}:${slotDe(certificado.tipo, certificado.categoriaId)}`);
   if (!modelo) throw new ErroHttp(404, "Certificado não encontrado.");
   return montarPdf(certificado, modelo);
 }
@@ -1251,11 +1346,11 @@ async function validar(codigoDigitado) {
 
   const certificado = await prisma.certificado.findUnique({
     where: { codigo },
-    include: { edicao: { select: { nome: true } } },
+    include: { edicao: { select: { nome: true } }, categoria: { select: { nome: true } } },
   });
   if (!certificado) throw new ErroHttp(404, "Não encontramos certificado com esse código.");
 
-  const modelo = (await modelosLiberados([certificado.edicaoId])).get(`${certificado.edicaoId}:${certificado.tipo}`);
+  const modelo = (await modelosLiberados([certificado.edicaoId])).get(`${certificado.edicaoId}:${slotDe(certificado.tipo, certificado.categoriaId)}`);
   if (!modelo && !certificado.revogadoEm) {
     throw new ErroHttp(404, "Não encontramos certificado com esse código.");
   }
@@ -1264,7 +1359,7 @@ async function validar(codigoDigitado) {
     codigo: formatarCodigo(certificado.codigo),
     situacao: certificado.revogadoEm ? "REVOGADO" : "VALIDO",
     tipo: certificado.tipo,
-    rotuloTipo: ROTULOS_TIPO[certificado.tipo],
+    rotuloTipo: rotuloDe(certificado),
     nome: certificado.dados?.nome || "",
     edicao: certificado.edicao.nome,
     referencia: referenciaDe(certificado),
@@ -1287,7 +1382,7 @@ async function pdfPublico(codigoDigitado) {
   if (codigo.length !== 12) throw naoEncontrado;
   const certificado = await prisma.certificado.findUnique({ where: { codigo } });
   if (!certificado || certificado.revogadoEm) throw naoEncontrado;
-  const modelo = (await modelosLiberados([certificado.edicaoId])).get(`${certificado.edicaoId}:${certificado.tipo}`);
+  const modelo = (await modelosLiberados([certificado.edicaoId])).get(`${certificado.edicaoId}:${slotDe(certificado.tipo, certificado.categoriaId)}`);
   if (!modelo) throw naoEncontrado;
   return montarPdf(certificado, modelo);
 }
@@ -1485,6 +1580,7 @@ async function listarEquipe(edicaoId) {
       email: true,
       funcao: true,
       cargaHoraria: true,
+      categoriaId: true,
       usuario: SELECT_CONTA_VINCULADA,
       _count: { select: { certificados: { where: { revogadoEm: null } } } },
     },
@@ -1501,10 +1597,20 @@ async function camposMembro(dados) {
   return camposContaPorEmail(dados.email || null);
 }
 
+// Categoria de equipe da edição (null = equipe padrão); 404 se não for dela.
+async function exigirCategoria(edicaoId, categoriaId) {
+  if (!categoriaId) return null;
+  const categoria = await prisma.categoriaCertificado.findFirst({ where: { id: categoriaId, edicaoId }, select: { id: true } });
+  if (!categoria) throw new ErroHttp(404, "Categoria de certificado não encontrada.");
+  return categoria.id;
+}
+
 async function salvarMembroEquipe(edicaoId, id, dados) {
   await buscarEdicao(edicaoId);
   const campos = {
     nome: dados.nome,
+    // Só mexe na categoria se vier (null = equipe padrão).
+    ...(dados.categoriaId !== undefined ? { categoriaId: await exigirCategoria(edicaoId, dados.categoriaId) } : {}),
     // Só mexe em função/carga se vierem (o formulário não as pede mais).
     ...(dados.funcao !== undefined ? { funcao: dados.funcao || null } : {}),
     ...(dados.cargaHoraria !== undefined ? { cargaHoraria: dados.cargaHoraria ?? null } : {}),
@@ -1520,15 +1626,16 @@ async function salvarMembroEquipe(edicaoId, id, dados) {
 // Administradores e organizadores (papel global, aba Equipe de Participantes)
 // para o "Importar da equipe de gestão": o papel não é por edição, então nada
 // entra sozinho — a organização escolhe quem vira membro desta edição.
-async function candidatosEquipeGestao(edicaoId) {
+async function candidatosEquipeGestao(edicaoId, categoriaIdEntrada = null) {
   await buscarEdicao(edicaoId);
+  const categoriaId = await exigirCategoria(edicaoId, categoriaIdEntrada);
   const [contas, membros] = await Promise.all([
     prisma.usuario.findMany({
       where: { papeis: { hasSome: ["ADMIN", "ORGANIZADOR"] }, ativo: true, anonimizadoEm: null },
       select: { id: true, nome: true, email: true, papeis: true },
       orderBy: { nome: "asc" },
     }),
-    prisma.membroEquipe.findMany({ where: { edicaoId }, select: { usuarioId: true, email: true } }),
+    prisma.membroEquipe.findMany({ where: { edicaoId, categoriaId }, select: { usuarioId: true, email: true } }),
   ]);
   const naEquipe = new Set(membros.map((m) => m.usuarioId).filter(Boolean));
   const emailsNaEquipe = new Set(membros.map((m) => m.email?.toLowerCase()).filter(Boolean));
@@ -1545,15 +1652,18 @@ async function candidatosEquipeGestao(edicaoId) {
 // equipe de gestão e "Adicionar à equipe do evento" da aba Usuários), com o
 // nome da conta. Quem já está na equipe — pela conta ou pelo e-mail — fica
 // como está; contas inválidas são ignoradas.
-async function importarMembrosEquipe(edicaoId, usuarioIds) {
+async function importarMembrosEquipe(edicaoId, usuarioIds, categoriaIdEntrada = null) {
   await buscarEdicao(edicaoId);
+  // "Já na equipe" vale dentro da mesma lista: a mesma pessoa pode estar na
+  // equipe padrão e numa categoria extra (ex.: organizadora e intérprete).
+  const categoriaId = await exigirCategoria(edicaoId, categoriaIdEntrada);
   const ids = [...new Set(usuarioIds)];
   const [contas, membros] = await Promise.all([
     prisma.usuario.findMany({
       where: { id: { in: ids } },
       select: { id: true, nome: true, email: true, ativo: true, anonimizadoEm: true },
     }),
-    prisma.membroEquipe.findMany({ where: { edicaoId }, select: { usuarioId: true, email: true } }),
+    prisma.membroEquipe.findMany({ where: { edicaoId, categoriaId }, select: { usuarioId: true, email: true } }),
   ]);
   const naEquipe = new Set(membros.map((m) => m.usuarioId).filter(Boolean));
   const emailsNaEquipe = new Set(membros.map((m) => m.email?.toLowerCase()).filter(Boolean));
@@ -1562,7 +1672,7 @@ async function importarMembrosEquipe(edicaoId, usuarioIds) {
   );
   if (novas.length > 0) {
     await prisma.membroEquipe.createMany({
-      data: novas.map((c) => ({ edicaoId, nome: c.nome, email: c.email.toLowerCase(), usuarioId: c.id })),
+      data: novas.map((c) => ({ edicaoId, categoriaId, nome: c.nome, email: c.email.toLowerCase(), usuarioId: c.id })),
     });
   }
   return { incluidos: novas.length, jaNaEquipe: ids.length - novas.length };
@@ -1580,6 +1690,61 @@ async function excluirMembroEquipe(edicaoId, id) {
     throw new ErroHttp(409, "Essa pessoa tem certificado emitido. Revogue o certificado antes de removê-la da equipe.");
   }
   await prisma.membroEquipe.delete({ where: { id } });
+}
+
+// ---------------------------------------------------------------------------
+// Categorias extras de certificado da equipe (ex.: "Intérprete de Libras")
+// ---------------------------------------------------------------------------
+
+const nomeCategoria = (nome) => String(nome || "").trim().replace(/\s+/g, " ");
+
+async function conferirNomeCategoria(edicaoId, nome, ignorarId = null) {
+  const outras = await prisma.categoriaCertificado.findMany({
+    where: { edicaoId, ...(ignorarId ? { id: { not: ignorarId } } : {}) },
+    select: { nome: true },
+  });
+  const normalizado = normalizarNome(nome);
+  const reservados = new Set(Object.values(ROTULOS_TIPO).map(normalizarNome));
+  if (reservados.has(normalizado) || outras.some((c) => normalizarNome(c.nome) === normalizado)) {
+    throw new ErroHttp(409, "Já existe um certificado com esse nome nesta edição.");
+  }
+}
+
+async function criarCategoria(edicaoId, { nome }) {
+  await buscarEdicao(edicaoId);
+  const limpo = nomeCategoria(nome);
+  await conferirNomeCategoria(edicaoId, limpo);
+  const ultima = await prisma.categoriaCertificado.aggregate({ where: { edicaoId }, _max: { ordem: true } });
+  return prisma.categoriaCertificado.create({
+    data: { edicaoId, nome: limpo, ordem: (ultima._max.ordem ?? -1) + 1 },
+    select: { id: true, nome: true },
+  });
+}
+
+async function renomearCategoria(edicaoId, id, { nome }) {
+  const atual = await prisma.categoriaCertificado.findFirst({ where: { id, edicaoId } });
+  if (!atual) throw new ErroHttp(404, "Categoria de certificado não encontrada.");
+  const limpo = nomeCategoria(nome);
+  await conferirNomeCategoria(edicaoId, limpo, id);
+  return prisma.categoriaCertificado.update({ where: { id }, data: { nome: limpo }, select: { id: true, nome: true } });
+}
+
+// Bloqueada com pessoas na lista ou certificado emitido (mesmo revogado: o
+// código já pode ter sido entregue). O modelo salvo vai junto.
+async function excluirCategoria(edicaoId, id) {
+  const categoria = await prisma.categoriaCertificado.findFirst({
+    where: { id, edicaoId },
+    select: { _count: { select: { membros: true, certificados: true } }, modelos: { select: { imagemFundo: true } } },
+  });
+  if (!categoria) throw new ErroHttp(404, "Categoria de certificado não encontrada.");
+  if (categoria._count.membros > 0) {
+    throw new ErroHttp(409, "Esta categoria ainda tem pessoas na lista. Remova-as antes de excluir.");
+  }
+  if (categoria._count.certificados > 0) {
+    throw new ErroHttp(409, "Esta categoria já tem certificados emitidos e não pode ser excluída.");
+  }
+  await prisma.categoriaCertificado.delete({ where: { id } });
+  for (const modelo of categoria.modelos) await removerFundoSeSemUso(modelo.imagemFundo);
 }
 
 async function listarConvidados(edicaoId) {
@@ -1735,14 +1900,15 @@ function htmlEmailCertificado({ nome, rotulo, referencia, edicao, codigo, comCon
 // tipos: envia todos os válidos desses tipos (sem tipos, os da tela de
 // Certificados); ids: só esses certificados, dentro dos tipos.
 // reenviar: inclui quem já recebeu (senão só quem ainda não recebeu).
-async function solicitarEnvioEmail(edicaoId, { tipos = TIPOS_TELA_CERTIFICADOS, ids, reenviar }) {
+async function solicitarEnvioEmail(edicaoId, { tipos, ids, reenviar }) {
   const edicao = await buscarEdicao(edicaoId);
+  tipos = tipos ?? (await slotsDaTela(edicaoId));
   if (enviosEmAndamento.has(edicaoId)) {
     throw new ErroHttp(409, "Já há um envio de certificados em andamento. Aguarde terminar.");
   }
 
   const liberados = await modelosLiberados([edicaoId]);
-  const tiposLiberados = tipos.filter((tipo) => liberados.has(`${edicaoId}:${tipo}`));
+  const tiposLiberados = tipos.filter((slot) => liberados.has(`${edicaoId}:${slot}`));
   if (tiposLiberados.length === 0) {
     throw new ErroHttp(
       409,
@@ -1756,7 +1922,7 @@ async function solicitarEnvioEmail(edicaoId, { tipos = TIPOS_TELA_CERTIFICADOS, 
     where: {
       edicaoId,
       revogadoEm: null,
-      tipo: { in: tiposLiberados },
+      OR: filtroSlots(tiposLiberados),
       ...(ids ? { id: { in: ids } } : {}),
       ...(reenviar ? {} : { emailEnviadoEm: null }),
     },
@@ -1781,12 +1947,13 @@ function iniciarEnvioEmSegundoPlano(edicaoId) {
   });
 }
 
-async function retomarEnvioEmail(edicaoId, tipos = TIPOS_TELA_CERTIFICADOS) {
+async function retomarEnvioEmail(edicaoId, tipos = null) {
   await buscarEdicao(edicaoId);
+  tipos = tipos ?? (await slotsDaTela(edicaoId));
   if (enviosEmAndamento.has(edicaoId)) throw new ErroHttp(409, "O envio por e-mail já está em andamento.");
   // Falhas voltam pra fila.
   const { count } = await prisma.certificado.updateMany({
-    where: { edicaoId, tipo: { in: tipos }, revogadoEm: null, emailSolicitadoEm: { not: null }, emailEnviadoEm: null },
+    where: { edicaoId, OR: filtroSlots(tipos), revogadoEm: null, emailSolicitadoEm: { not: null }, emailEnviadoEm: null },
     data: { emailErro: null },
   });
   if (count === 0) throw new ErroHttp(409, "Não há envios pendentes.");
@@ -1802,7 +1969,16 @@ async function enviarEmailsPendentes(edicaoId) {
     const edicao = await buscarEdicao(edicaoId);
     const pendentes = await prisma.certificado.findMany({
       where: { edicaoId, revogadoEm: null, emailSolicitadoEm: { not: null }, emailEnviadoEm: null, emailErro: null },
-      select: { id: true, tipo: true, codigo: true, dados: true, usuarioId: true, ...SELECT_DESTINO },
+      select: {
+        id: true,
+        tipo: true,
+        categoriaId: true,
+        categoria: { select: { nome: true } },
+        codigo: true,
+        dados: true,
+        usuarioId: true,
+        ...SELECT_DESTINO,
+      },
       orderBy: { emitidoEm: "asc" },
     });
     const liberados = await modelosLiberados([edicaoId]);
@@ -1810,7 +1986,7 @@ async function enviarEmailsPendentes(edicaoId) {
     for (const certificado of pendentes) {
       const email = emailDestino(certificado);
       try {
-        if (!liberados.has(`${edicaoId}:${certificado.tipo}`)) throw new Error("Tipo de certificado não está liberado.");
+        if (!liberados.has(`${edicaoId}:${slotDe(certificado.tipo, certificado.categoriaId)}`)) throw new Error("Tipo de certificado não está liberado.");
         if (!email) throw new Error("Sem e-mail de destino.");
         const carta = certificado.tipo === "CARTA_ACEITE";
         await emailService.enviarEmail({
@@ -1826,7 +2002,7 @@ async function enviarEmailsPendentes(edicaoId) {
               })
             : htmlEmailCertificado({
                 nome: certificado.dados?.nome || "",
-                rotulo: ROTULOS_TIPO[certificado.tipo],
+                rotulo: rotuloDe(certificado),
                 referencia: referenciaDe(certificado),
                 edicao: edicao.nome,
                 codigo: certificado.codigo,
@@ -1881,6 +2057,9 @@ module.exports = {
   sincronizarDeclaracoesMonitoria,
   validar,
   pdfPublico,
+  criarCategoria,
+  renomearCategoria,
+  excluirCategoria,
   salvarMembroEquipe,
   candidatosEquipeGestao,
   importarMembrosEquipe,

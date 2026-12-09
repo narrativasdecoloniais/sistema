@@ -168,10 +168,15 @@ export const certificadosAdmin = {
     id ? apiClient.put(`${base(edicaoId)}/equipe/${id}`, dados) : apiClient.post(`${base(edicaoId)}/equipe`, dados),
   excluirMembroEquipe: (edicaoId, id) => apiClient.delete(`${base(edicaoId)}/equipe/${id}`),
   // Administradores e organizadores, com naEquipe para quem já está na lista.
-  candidatosEquipeGestao: (edicaoId) => apiClient.get(`${base(edicaoId)}/equipe/candidatos-gestao`),
+  candidatosEquipeGestao: (edicaoId, categoriaId = null) =>
+    apiClient.get(`${base(edicaoId)}/equipe/candidatos-gestao${categoriaId ? `?categoriaId=${categoriaId}` : ""}`),
+  // Categorias extras da equipe (ex.: "Intérprete de Libras"): modelo e lista próprios.
+  criarCategoria: (edicaoId, dados) => apiClient.post(`${base(edicaoId)}/categorias`, dados),
+  renomearCategoria: (edicaoId, id, dados) => apiClient.put(`${base(edicaoId)}/categorias/${id}`, dados),
+  excluirCategoria: (edicaoId, id) => apiClient.delete(`${base(edicaoId)}/categorias/${id}`),
   // Contas existentes de uma vez, com o nome da conta (já na equipe = ignorada).
-  importarMembrosEquipe: (edicaoId, usuarioIds) =>
-    apiClient.post(`${base(edicaoId)}/equipe/importacao`, { usuarioIds }),
+  importarMembrosEquipe: (edicaoId, usuarioIds, categoriaId = null) =>
+    apiClient.post(`${base(edicaoId)}/equipe/importacao`, { usuarioIds, categoriaId }),
   atualizarConvidado: (edicaoId, id, dados) => apiClient.patch(`${base(edicaoId)}/convidados/${id}`, dados),
   // Sim/Não à conta sugerida; vale para a mesma pessoa em todas as atividades da edição.
   decidirSugestaoConvidado: (edicaoId, id, usuarioId, aceitar) =>

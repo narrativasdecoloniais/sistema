@@ -1,5 +1,6 @@
 const { z } = require("zod");
 const { paginaCertificado, ESPACO_CODIGO_QR_MM } = require("../utils/paginaCertificado");
+const { slotValido } = require("../utils/slotCertificado");
 
 // Espelhado em frontend/lib/validacao.js (modeloCertificadoSchema) — mudou um,
 // muda o outro.
@@ -31,6 +32,15 @@ const SOBRA_MINIMA_MM = 20;
 
 const tipoCertificadoSchema = z.enum(TIPOS_CERTIFICADO, {
   errorMap: () => ({ message: "Tipo de certificado inválido" }),
+});
+
+// Tipo ou "EQUIPE_EVENTO:<categoriaId>" (categoria extra da equipe).
+const slotCertificadoSchema = z
+  .string({ required_error: "Tipo de certificado inválido" })
+  .refine((slot) => slotValido(slot, TIPOS_CERTIFICADO), "Tipo de certificado inválido");
+
+const categoriaCertificadoSchema = z.object({
+  nome: z.string({ required_error: "Informe o nome" }).trim().min(2, "Informe o nome").max(80, "Nome grande demais"),
 });
 
 const numero = (min, max, rotulo) =>
@@ -166,10 +176,13 @@ const membroEquipeSchema = z.object({
     .max(2000, "Carga horária grande demais")
     .nullable()
     .optional(),
+  // Categoria extra da equipe (null = equipe padrão); ausente, não muda.
+  categoriaId: z.string().uuid("Categoria inválida").nullable().optional(),
   ...contaOuEmailSchema,
 });
 
 const importacaoEquipeSchema = z.object({
+  categoriaId: z.string().uuid("Categoria inválida").nullable().optional(),
   usuarioIds: z
     .array(z.string().uuid("Conta inválida"), { invalid_type_error: "Escolha as pessoas" })
     .min(1, "Escolha ao menos uma pessoa")
@@ -186,7 +199,7 @@ const sugestaoConvidadoSchema = z.object({
 // Por tipos (todos os válidos deles) ou pelos certificados selecionados.
 const envioEmailSchema = z
   .object({
-    tipos: z.array(tipoCertificadoSchema).min(1, "Escolha ao menos um tipo").optional(),
+    tipos: z.array(slotCertificadoSchema).min(1, "Escolha ao menos um tipo").optional(),
     ids: z.array(z.string().uuid()).min(1, "Selecione ao menos um certificado").max(5000).optional(),
     reenviar: z.boolean().optional().default(false),
   })
@@ -210,6 +223,8 @@ module.exports = {
   sugestaoConvidadoSchema,
   envioEmailSchema,
   tipoCertificadoSchema,
+  slotCertificadoSchema,
+  categoriaCertificadoSchema,
   modeloCertificadoSchema,
   liberacaoSchema,
   inclusaoManualSchema,

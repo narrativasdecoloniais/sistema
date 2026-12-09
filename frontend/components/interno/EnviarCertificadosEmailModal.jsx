@@ -5,7 +5,7 @@ import Botao from "@/components/forms/Botao";
 import Modal from "./Modal";
 import CampoCheckbox from "./CampoCheckbox";
 import { useToast } from "./ToastProvider";
-import { ROTULOS_TIPO_CERTIFICADO, certificadosAdmin } from "@/lib/certificados";
+import { certificadosAdmin } from "@/lib/certificados";
 import styles from "./AvaliacaoSubmissoesPainel.module.scss";
 import estilos from "./CertificadosPainel.module.scss";
 
@@ -69,7 +69,7 @@ export default function EnviarCertificadosEmailModal({ edicaoId, dados, idsSelec
       c.jaEnviados > 0 ? `${c.jaEnviados} já ${c.jaEnviados === 1 ? "recebeu" : "receberam"}` : null,
       c.semEmail > 0 ? `${c.semEmail} sem e-mail` : null,
     ].filter(Boolean);
-    return `${ROTULOS_TIPO_CERTIFICADO[tipo]} — ${c.enviar} a enviar${extras.length ? ` (${extras.join(", ")})` : ""}`;
+    return `${dados.tipos.find((t) => t.tipo === tipo)?.rotulo} — ${c.enviar} a enviar${extras.length ? ` (${extras.join(", ")})` : ""}`;
   };
 
   return (

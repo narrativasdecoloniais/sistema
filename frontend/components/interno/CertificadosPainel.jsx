@@ -50,7 +50,11 @@ export default function CertificadosPainel({ edicaoId, dadosIniciais }) {
     recarregar();
   }
 
-  const alterado = (tipo) => !iguais(rascunhos[tipo], formDoModelo(dados.modelos[tipo]));
+  // Categorias criadas depois do carregamento ainda não têm rascunho.
+  const rascunhoDe = (tipo) => rascunhos[tipo] ?? formDoModelo(dados.modelos[tipo]);
+  const alterado = (tipo) => !iguais(rascunhoDe(tipo), formDoModelo(dados.modelos[tipo]));
+  // Categoria excluída enquanto era a aberta: volta ao primeiro tipo.
+  const tipoVisivel = dados.modelos[tipoAtivo] ? tipoAtivo : dados.tipos[0]?.tipo;
 
   return (
     <div className={styles.pagina}>
@@ -93,8 +97,8 @@ export default function CertificadosPainel({ edicaoId, dadosIniciais }) {
               <button
                 key={tipo}
                 type="button"
-                aria-pressed={tipoAtivo === tipo}
-                className={`${estilos.opcaoTipo} ${tipoAtivo === tipo ? estilos.opcaoTipoAtiva : ""}`}
+                aria-pressed={tipoVisivel === tipo}
+                className={`${estilos.opcaoTipo} ${tipoVisivel === tipo ? estilos.opcaoTipoAtiva : ""}`}
                 onClick={() => setTipoAtivo(tipo)}
               >
                 {rotulo}
@@ -108,28 +112,37 @@ export default function CertificadosPainel({ edicaoId, dadosIniciais }) {
           </div>
 
           <ModeloCertificadoForm
-            key={tipoAtivo}
+            key={tipoVisivel}
             edicaoId={edicaoId}
-            tipo={tipoAtivo}
-            form={rascunhos[tipoAtivo]}
-            alterarForm={(novo) => setRascunhos((atual) => ({ ...atual, [tipoAtivo]: novo }))}
-            modeloSalvo={dados.modelos[tipoAtivo]}
-            alterado={alterado(tipoAtivo)}
-            marcadores={dados.marcadores[tipoAtivo]}
-            exemplo={dados.exemplos[tipoAtivo]}
-            simulacoes={dados.simulacoes?.[tipoAtivo]}
+            tipo={tipoVisivel}
+            form={rascunhoDe(tipoVisivel)}
+            alterarForm={(novo) => setRascunhos((atual) => ({ ...atual, [tipoVisivel]: novo }))}
+            modeloSalvo={dados.modelos[tipoVisivel]}
+            alterado={alterado(tipoVisivel)}
+            marcadores={dados.marcadores[tipoVisivel]}
+            exemplo={dados.exemplos[tipoVisivel]}
+            simulacoes={dados.simulacoes?.[tipoVisivel]}
             atividadesExemploVerso={dados.atividadesExemploVerso}
             criterioPresenca={dados.criterioPresenca}
             outrosTipos={dados.tipos
-              .filter(({ tipo }) => tipo !== tipoAtivo)
-              .map(({ tipo, rotulo }) => ({ tipo, rotulo, form: rascunhos[tipo] }))}
-            aoSalvar={(modelo) => aoSalvarModelo(tipoAtivo, modelo)}
+              .filter(({ tipo }) => tipo !== tipoVisivel)
+              .map(({ tipo, rotulo }) => ({ tipo, rotulo, form: rascunhoDe(tipo) }))}
+            aoSalvar={(modelo) => aoSalvarModelo(tipoVisivel, modelo)}
           />
         </>
       ) : abaAtiva === "emitidos" ? (
         <CertificadosEmitidosAba edicaoId={edicaoId} dados={dados} recarregar={recarregar} />
       ) : abaAtiva === "equipe" ? (
-        <EquipeEventoAba edicaoId={edicaoId} equipe={dados.equipe} recarregar={recarregar} />
+        <EquipeEventoAba
+          edicaoId={edicaoId}
+          equipe={dados.equipe}
+          categorias={dados.categorias}
+          recarregar={recarregar}
+          aoAbrirModelo={(slot) => {
+            setTipoAtivo(slot);
+            setAbaAtiva("modelos");
+          }}
+        />
       ) : (
         <ConvidadosAtividadesAba edicaoId={edicaoId} convidados={dados.convidados} recarregar={recarregar} />
       )}

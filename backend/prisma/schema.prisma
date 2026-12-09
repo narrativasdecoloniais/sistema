@@ -646,6 +646,7 @@ model Edicao {
   modelosCertificado            ModeloCertificado[]
   certificados                  Certificado[]
   membrosEquipe                 MembroEquipe[]
+  categoriasCertificado         CategoriaCertificado[]
   anais                         AnaisEdicao?
   artigosAnais                  ArtigoAnais[]
   enviosEmail                   EnvioEmail[]
@@ -792,25 +793,50 @@ model AtividadePessoa {
 // para o certificado de equipe, independente da dobra "Comissões e
 // Programas" da home. Mesmo esquema de e-mail/conta de AtividadePessoa.
 model MembroEquipe {
-  id           String   @id @default(uuid())
+  id           String                @id @default(uuid())
   edicaoId     String
-  edicao       Edicao   @relation(fields: [edicaoId], references: [id], onDelete: Cascade)
+  edicao       Edicao                @relation(fields: [edicaoId], references: [id], onDelete: Cascade)
   nome         String
   email        String?
   usuarioId    String?
-  usuario      Usuario? @relation(fields: [usuarioId], references: [id], onDelete: SetNull)
+  usuario      Usuario?              @relation(fields: [usuarioId], references: [id], onDelete: SetNull)
   // Ex.: "Comissão Organizadora". Não é mais pedida no cadastro (nulo nos
   // novos); as antigas continuam valendo no marcador {{funcao}}.
   funcao       String?
   cargaHoraria Int?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  // Nulo = equipe padrão; senão a categoria de certificado da pessoa (ex.:
+  // "Intérprete de Libras"), com modelo e lista próprios.
+  categoriaId  String?
+  categoria    CategoriaCertificado? @relation(fields: [categoriaId], references: [id], onDelete: Restrict)
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
 
   certificados Certificado[]
 
   @@index([edicaoId])
   @@index([usuarioId])
+  @@index([categoriaId])
   @@map("membros_equipe")
+}
+
+// Categoria extra de certificado da equipe, criada pela organização na tela
+// (ex.: "Intérprete de Libras"): um certificado do tipo EQUIPE_EVENTO com
+// modelo de texto e lista de pessoas próprios, sem enum nem migração novos.
+model CategoriaCertificado {
+  id        String   @id @default(uuid())
+  edicaoId  String
+  edicao    Edicao   @relation(fields: [edicaoId], references: [id], onDelete: Cascade)
+  nome      String
+  ordem     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  membros      MembroEquipe[]
+  modelos      ModeloCertificado[]
+  certificados Certificado[]
+
+  @@index([edicaoId])
+  @@map("categorias_certificado")
 }
 
 // `ordem` é a preferência de renderização do tipo nas páginas públicas da
@@ -1237,6 +1263,11 @@ model ModeloCertificado {
   edicaoId              String
   edicao                Edicao                         @relation(fields: [edicaoId], references: [id], onDelete: Cascade)
   tipo                  TipoCertificado
+  // Só EQUIPE_EVENTO tem categoria; categoriaChave ("" = sem categoria) existe
+  // porque o NULL do Postgres não conta como igual na unique.
+  categoriaId           String?
+  categoria             CategoriaCertificado?          @relation(fields: [categoriaId], references: [id], onDelete: Cascade)
+  categoriaChave        String                         @default("")
   imagemFundo           String?
   larguraFundo          Int?
   alturaFundo           Int?
@@ -1278,7 +1309,7 @@ model ModeloCertificado {
   liberadoEm            DateTime?
   updatedAt             DateTime                       @updatedAt
 
-  @@unique([edicaoId, tipo])
+  @@unique([edicaoId, tipo, categoriaChave])
   @@map("modelos_certificado")
 }
 
@@ -1290,40 +1321,43 @@ model ModeloCertificado {
 // presença/atividade mude depois. usuarioId é nulo para coautor sem conta (a
 // conta é resolvida pela autoria quando a pessoa se cadastrar).
 model Certificado {
-  id                String            @id @default(uuid())
+  id                String                @id @default(uuid())
   edicaoId          String
-  edicao            Edicao            @relation(fields: [edicaoId], references: [id], onDelete: Cascade)
+  edicao            Edicao                @relation(fields: [edicaoId], references: [id], onDelete: Cascade)
   tipo              TipoCertificado
   chave             String
-  codigo            String            @unique
+  codigo            String                @unique
   usuarioId         String?
-  usuario           Usuario?          @relation(fields: [usuarioId], references: [id], onDelete: SetNull)
+  usuario           Usuario?              @relation(fields: [usuarioId], references: [id], onDelete: SetNull)
   submissaoAutorId  String?
-  submissaoAutor    SubmissaoAutor?   @relation(fields: [submissaoAutorId], references: [id], onDelete: SetNull)
+  submissaoAutor    SubmissaoAutor?       @relation(fields: [submissaoAutorId], references: [id], onDelete: SetNull)
   atividadeId       String?
-  atividade         Atividade?        @relation(fields: [atividadeId], references: [id], onDelete: SetNull)
+  atividade         Atividade?            @relation(fields: [atividadeId], references: [id], onDelete: SetNull)
   atividadePessoaId String?
-  atividadePessoa   AtividadePessoa?  @relation(fields: [atividadePessoaId], references: [id], onDelete: SetNull)
+  atividadePessoa   AtividadePessoa?      @relation(fields: [atividadePessoaId], references: [id], onDelete: SetNull)
   membroEquipeId    String?
-  membroEquipe      MembroEquipe?     @relation(fields: [membroEquipeId], references: [id], onDelete: SetNull)
-  origem            OrigemCertificado @default(REGRA)
+  membroEquipe      MembroEquipe?         @relation(fields: [membroEquipeId], references: [id], onDelete: SetNull)
+  categoriaId       String?
+  categoria         CategoriaCertificado? @relation(fields: [categoriaId], references: [id], onDelete: Restrict)
+  origem            OrigemCertificado     @default(REGRA)
   dados             Json
   revogadoEm        DateTime?
   motivoRevogacao   String?
-  emitidoEm         DateTime          @default(now())
+  emitidoEm         DateTime              @default(now())
   // Envio do certificado por e-mail (link do PDF pelo código), pedido pela
   // organização na aba Emitidos e feito em segundo plano. Pendente =
   // solicitado e ainda não enviado.
   emailSolicitadoEm DateTime?
   emailEnviadoEm    DateTime?
   emailErro         String?
-  updatedAt         DateTime          @updatedAt
+  updatedAt         DateTime              @updatedAt
 
   @@unique([edicaoId, tipo, chave])
   @@index([usuarioId])
   @@index([submissaoAutorId])
   @@index([atividadePessoaId])
   @@index([membroEquipeId])
+  @@index([categoriaId])
   @@map("certificados")
 }
 

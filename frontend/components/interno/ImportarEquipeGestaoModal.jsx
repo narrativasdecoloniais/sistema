@@ -21,7 +21,7 @@ const semAcento = (texto) =>
 // "Importar da equipe de gestão" da aba Equipe do evento: administradores e
 // organizadores (aba Equipe de Participantes) escolhidos um a um. O papel vale
 // para todas as edições, então nada entra sem ser marcado aqui.
-export default function ImportarEquipeGestaoModal({ edicaoId, onFechar, onImportado }) {
+export default function ImportarEquipeGestaoModal({ edicaoId, categoriaId = null, onFechar, onImportado }) {
   const { notificar } = useToast();
   const [candidatos, setCandidatos] = useState(null);
   const [erroCarga, setErroCarga] = useState(null);
@@ -33,13 +33,13 @@ export default function ImportarEquipeGestaoModal({ edicaoId, onFechar, onImport
   useEffect(() => {
     let ativo = true;
     certificadosAdmin
-      .candidatosEquipeGestao(edicaoId)
+      .candidatosEquipeGestao(edicaoId, categoriaId)
       .then((dados) => ativo && setCandidatos(dados.candidatos))
       .catch((erro) => ativo && setErroCarga(erro.message));
     return () => {
       ativo = false;
     };
-  }, [edicaoId]);
+  }, [edicaoId, categoriaId]);
 
   const visiveis = useMemo(() => {
     if (!candidatos) return [];
@@ -74,7 +74,7 @@ export default function ImportarEquipeGestaoModal({ edicaoId, onFechar, onImport
   async function importar() {
     setImportando(true);
     try {
-      const resposta = await certificadosAdmin.importarMembrosEquipe(edicaoId, [...marcados]);
+      const resposta = await certificadosAdmin.importarMembrosEquipe(edicaoId, [...marcados], categoriaId);
       notificar(resposta.mensagem);
       onImportado();
     } catch (erro) {
