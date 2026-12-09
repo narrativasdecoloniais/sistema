@@ -831,8 +831,64 @@ async function gerar(edicaoId, tipo) {
   if (liberadoComResultado(tipo) && !marcoLiberacao(edicao, tipo)) {
     throw new ErroHttp(409, MARCO_PENDENTE[tipo]);
   }
+  // Antes de listar quem tem direito, liga à conta as pessoas das atividades
+  // que ainda não têm conta nem e-mail (senão não há como emitir para elas).
+  const vinculo = tipo === "ATUACAO_ATIVIDADE" ? await vincularConvidadosPorNome(edicaoId) : null;
   const elegiveis = await listarElegiveis(prisma, edicao, tipo);
-  return prisma.$transaction((tx) => aplicarElegiveis(tx, edicaoId, tipo, elegiveis), { timeout: 60000 });
+  const resultado = await prisma.$transaction((tx) => aplicarElegiveis(tx, edicaoId, tipo, elegiveis), { timeout: 60000 });
+  return vinculo ? { ...resultado, ...vinculo } : resultado;
+}
+
+const normalizarNome = (nome) =>
+  String(nome || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+// Liga à conta existente as pessoas das atividades da edição que não têm
+// conta nem e-mail, pelo nome completo — sem acento, caixa ou pontuação — e só
+// quando exatamente UMA conta ativa tem esse nome (homônimos ficam de fora, a
+// organização liga à mão em "Convidados das atividades"). Exige nome com ao
+// menos dois termos, para "Maria" não casar com ninguém. Grava também o
+// e-mail da conta, como o vínculo manual.
+async function vincularConvidadosPorNome(edicaoId) {
+  const pessoas = await prisma.atividadePessoa.findMany({
+    where: { atividade: { edicaoId }, usuarioId: null, email: null },
+    select: { id: true, nome: true },
+  });
+  const candidatas = pessoas.filter((p) => normalizarNome(p.nome).split(" ").length >= 2);
+  if (candidatas.length === 0) return { vinculados: [], ambiguos: [] };
+
+  const nomes = new Set(candidatas.map((p) => normalizarNome(p.nome)));
+  const contas = await prisma.usuario.findMany({
+    where: { ativo: true, anonimizadoEm: null },
+    select: { id: true, nome: true, email: true },
+  });
+  const porNome = new Map();
+  for (const conta of contas) {
+    const chave = normalizarNome(conta.nome);
+    if (!nomes.has(chave)) continue;
+    porNome.set(chave, [...(porNome.get(chave) || []), conta]);
+  }
+
+  const vinculados = [];
+  const ambiguos = [];
+  for (const pessoa of candidatas) {
+    const achadas = porNome.get(normalizarNome(pessoa.nome)) || [];
+    if (achadas.length === 1) {
+      const [conta] = achadas;
+      await prisma.atividadePessoa.update({
+        where: { id: pessoa.id },
+        data: { usuarioId: conta.id, email: conta.email.toLowerCase() },
+      });
+      vinculados.push({ nome: pessoa.nome, email: conta.email });
+    } else if (achadas.length > 1) {
+      ambiguos.push(pessoa.nome);
+    }
+  }
+  return { vinculados, ambiguos };
 }
 
 async function aplicarElegiveis(tx, edicaoId, tipo, elegiveis) {
@@ -1539,7 +1595,51 @@ async function listarConvidados(edicaoId) {
     },
     orderBy: [{ atividade: { inicioAtividade: "asc" } }, { ordem: "asc" }],
   });
-  return pessoas.map(({ tipoParticipacao, ...pessoa }) => ({ ...pessoa, funcao: tipoParticipacao?.nome || null }));
+  const sugestoes = await sugerirContasParaConvidados(pessoas.filter((p) => !p.usuario && !p.email));
+  return pessoas.map(({ tipoParticipacao, ...pessoa }) => ({
+    ...pessoa,
+    funcao: tipoParticipacao?.nome || null,
+    sugestoes: sugestoes.get(pessoa.id) || [],
+  }));
+}
+
+const MAX_SUGESTOES_CONVIDADO = 3;
+
+// Para quem ainda está sem conta e sem e-mail, até 3 contas de nome parecido
+// (mesmo critério da regularização de cadastro: ao menos 2 palavras do nome
+// casando, 60% ou mais) — só sugestão, quem decide é a organização. O que
+// casa exatamente com uma única conta já foi ligado sozinho no "Gerar".
+async function sugerirContasParaConvidados(pessoas) {
+  const sugestoes = new Map();
+  if (pessoas.length === 0) return sugestoes;
+  const { palavrasDoNome, palavrasCasam } = require("./regularizacaoContas.service");
+  const contas = await prisma.usuario.findMany({
+    where: { ativo: true, anonimizadoEm: null },
+    select: { id: true, nome: true, email: true },
+  });
+  const palavrasDasContas = contas.map((conta) => ({ conta, palavras: palavrasDoNome(conta.nome) }));
+  const porNome = new Map();
+  for (const pessoa of pessoas) {
+    const chave = normalizarNome(pessoa.nome);
+    if (!porNome.has(chave)) {
+      const buscadas = palavrasDoNome(pessoa.nome);
+      const achadas =
+        buscadas.length < 2
+          ? []
+          : palavrasDasContas
+              .map(({ conta, palavras }) => {
+                const casadas = buscadas.filter((b) => palavras.some((d) => palavrasCasam(b, d))).length;
+                return { conta, casadas, fracao: casadas / buscadas.length };
+              })
+              .filter((x) => x.casadas >= 2 && x.fracao >= 0.6)
+              .sort((a, b) => b.fracao - a.fracao || b.casadas - a.casadas)
+              .slice(0, MAX_SUGESTOES_CONVIDADO)
+              .map((x) => x.conta);
+      porNome.set(chave, achadas);
+    }
+    sugestoes.set(pessoa.id, porNome.get(chave));
+  }
+  return sugestoes;
 }
 
 // Só e-mail/conta — nome, foto e tipo continuam sendo editados na atividade.

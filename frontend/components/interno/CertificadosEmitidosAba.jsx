@@ -274,9 +274,12 @@ export default function CertificadosEmitidosAba({ edicaoId, dados, recarregar })
     setConfirmacao({
       titulo: `Gerar certificados — ${rotulo}`,
       mensagem:
-        resumo.novos > 0
+        (tipo === "ATUACAO_ATIVIDADE"
+          ? "Antes de gerar, as pessoas das atividades sem conta nem e-mail são ligadas à conta que tiver exatamente o mesmo nome (se houver mais de uma, ficam para você ligar em Convidados das atividades). "
+          : "") +
+        (resumo.novos > 0
           ? `${resumo.novos} ${resumo.novos === 1 ? "certificado novo será criado" : "certificados novos serão criados"} para quem tem direito e ainda não tem. Os já emitidos têm os dados atualizados (nome, atividade, carga) e mantêm o código; os revogados continuam revogados.`
-          : "Ninguém novo tem direito a este certificado. Os já emitidos terão os dados atualizados (nome, atividade, carga), mantendo o código.",
+          : "Ninguém novo tem direito a este certificado. Os já emitidos terão os dados atualizados (nome, atividade, carga), mantendo o código."),
       rotulo: "Gerar",
       perigo: false,
       acao: () => certificadosAdmin.gerar(edicaoId, tipo),

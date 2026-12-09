@@ -15,6 +15,7 @@ import useTabela from "./useTabela";
 import { useToast } from "./ToastProvider";
 import { certificadosAdmin } from "@/lib/certificados";
 import styles from "./AvaliacaoSubmissoesPainel.module.scss";
+import estilos from "./ConvidadosAtividadesAba.module.scss";
 
 const opcoesDe = (rotulos) => Object.entries(rotulos).map(([valor, rotulo]) => ({ valor, rotulo }));
 
@@ -84,15 +85,42 @@ function ModalConvidado({ edicaoId, convidado, onFechar, onSalvo }) {
 // envolvidas nas atividades da edição (palestrantes, mediadores…), pra
 // completar o e-mail/conta de cada uma sem abrir atividade por atividade.
 export default function ConvidadosAtividadesAba({ edicaoId, convidados, recarregar }) {
+  const { notificar } = useToast();
   const tabela = useTabela(convidados, COLUNAS);
   const [editando, setEditando] = useState(null);
+  const [vinculando, setVinculando] = useState(null);
+
+  const semContaNemEmail = convidados.filter((p) => !p.usuario && !p.email);
+  const comSugestao = semContaNemEmail.filter((p) => p.sugestoes?.length > 0).length;
+
+  async function vincular(convidado, conta) {
+    setVinculando(`${convidado.id}:${conta.id}`);
+    try {
+      const resposta = await certificadosAdmin.atualizarConvidado(edicaoId, convidado.id, { usuarioId: conta.id });
+      notificar(resposta.mensagem);
+      await recarregar();
+    } catch (erro) {
+      notificar(erro.message, "erro");
+    } finally {
+      setVinculando(null);
+    }
+  }
 
   return (
     <>
       <p className={styles.textoApoio}>
         As pessoas cadastradas nas atividades recebem o certificado &quot;Atuação em atividade&quot;, um por atividade.
-        Complete aqui o e-mail ou a conta de cada uma, para o certificado chegar até ela.
+        Quem tem conta com exatamente o mesmo nome é ligado sozinho ao gerar os certificados. Para o resto, confirme a
+        conta sugerida ou informe o e-mail de cada pessoa, para o certificado chegar até ela.
       </p>
+      {semContaNemEmail.length > 0 && (
+        <p className={styles.textoApoio}>
+          {semContaNemEmail.length} {semContaNemEmail.length === 1 ? "pessoa está" : "pessoas estão"} sem conta nem
+          e-mail
+          {comSugestao > 0 ? `; ${comSugestao} com conta sugerida por nome parecido` : ""}. Filtre a coluna Conta por
+          &quot;Sem e-mail&quot; para ver só essas.
+        </p>
+      )}
 
       {convidados.length === 0 ? (
         <div className={styles.vazio}>
@@ -111,7 +139,28 @@ export default function ConvidadosAtividadesAba({ edicaoId, convidados, recarreg
                   <td data-rotulo="Nome">{convidado.nome}</td>
                   <td data-rotulo="Participação">{convidado.funcao || "—"}</td>
                   <td data-rotulo="Atividade">{convidado.atividade.nome}</td>
-                  <td data-rotulo="E-mail">{convidado.usuario?.email || convidado.email || "—"}</td>
+                  <td data-rotulo="E-mail">
+                    {convidado.usuario?.email || convidado.email || "—"}
+                    {!convidado.usuario && !convidado.email && convidado.sugestoes?.length > 0 && (
+                      <div className={estilos.sugestoes}>
+                        <span className={estilos.sugestaoRotulo}>Será que é:</span>
+                        {convidado.sugestoes.map((conta) => (
+                          <button
+                            key={conta.id}
+                            type="button"
+                            className={estilos.sugestao}
+                            disabled={vinculando === `${convidado.id}:${conta.id}`}
+                            onClick={() => vincular(convidado, conta)}
+                            title={`Ligar a ${conta.nome} (${conta.email})`}
+                          >
+                            <span>{conta.nome}</span>
+                            <span className={estilos.sugestaoEmail}>{conta.email}</span>
+                            <span className={estilos.sugestaoAcao}>Ligar</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </td>
                   <td data-rotulo="Conta">{ROTULOS_SITUACAO_CONTA[situacaoConta(convidado)]}</td>
                   <td data-rotulo="Ações" className={styles.colunaAcoes}>
                     <div className={styles.acoesLinha}>

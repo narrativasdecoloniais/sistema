@@ -88,12 +88,19 @@ const salvarMinimoAvaliacoes = asyncHandler(async (req, res) => {
 const gerar = asyncHandler(async (req, res) => {
   const tipo = tipoCertificadoSchema.parse(req.params.tipo);
   exigirTipoDestaTela(tipo);
-  const { criados, atualizados } = await certificadosService.gerar(req.params.edicaoId, tipo);
+  const { criados, atualizados, vinculados = [], ambiguos = [] } = await certificadosService.gerar(req.params.edicaoId, tipo);
   const partes = [
     `${criados} ${criados === 1 ? "certificado criado" : "certificados criados"}`,
     ...(atualizados > 0 ? [`${atualizados} ${atualizados === 1 ? "atualizado" : "atualizados"}`] : []),
+    ...(vinculados.length > 0
+      ? [`${vinculados.length} ${vinculados.length === 1 ? "convidado ligado" : "convidados ligados"} a contas pelo nome`]
+      : []),
   ];
-  return res.json({ criados, atualizados, mensagem: `${partes.join(", ")}.` });
+  const aviso =
+    ambiguos.length > 0
+      ? ` ${ambiguos.length} ${ambiguos.length === 1 ? "pessoa tem" : "pessoas têm"} mais de uma conta com o mesmo nome e ${ambiguos.length === 1 ? "precisa" : "precisam"} ser ${ambiguos.length === 1 ? "ligada" : "ligadas"} em Convidados das atividades.`
+      : "";
+  return res.json({ criados, atualizados, vinculados, ambiguos, mensagem: `${partes.join(", ")}.${aviso}` });
 });
 
 const incluirManual = asyncHandler(async (req, res) => {

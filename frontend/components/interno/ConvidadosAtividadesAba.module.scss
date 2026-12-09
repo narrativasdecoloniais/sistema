@@ -1,0 +1,49 @@
+// Contas sugeridas (nome parecido) para quem está sem conta nem e-mail.
+
+.sugestoes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.sugestaoRotulo {
+  font-size: 0.75rem;
+  color: var(--texto-suave);
+}
+
+.sugestao {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  padding: 6px 8px;
+  border: 1px dashed var(--borda);
+  border-radius: 4px;
+  background: none;
+  color: var(--texto);
+  font: inherit;
+  font-size: 0.8125rem;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    border-color: var(--acento);
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: progress;
+  }
+}
+
+.sugestaoEmail {
+  color: var(--texto-suave);
+  overflow-wrap: anywhere;
+}
+
+.sugestaoAcao {
+  margin-left: auto;
+  color: var(--acento);
+  font-weight: 600;
+}
