@@ -200,6 +200,7 @@ function modeloPadrao(tipo, deCategoria = false) {
     margemVersoHorizontal: 25,
     margemVersoVertical: 22,
     corDestaqueVerso: "#8A4B2A",
+    usarLayoutPadrao: false,
     liberadoEm: null,
     updatedAt: null,
     ...LAYOUT_PADRAO_TIPO[tipo],
@@ -210,6 +211,87 @@ function modeloPadrao(tipo, deCategoria = false) {
 function projetarModelo(modelo) {
   const { edicaoId, categoriaChave, ...resto } = modelo;
   return { ...resto, salvo: Boolean(modelo.id) };
+}
+
+// ---------------------------------------------------------------------------
+// Layout padrão da edição (LayoutCertificado): fundo, área do texto,
+// tipografia e QR por orientação da página. O modelo que o usa
+// (usarLayoutPadrao) recebe esses campos no lugar dos próprios na hora de
+// desenhar o PDF; os próprios ficam guardados para o "Personalizar".
+// ---------------------------------------------------------------------------
+
+const ORIENTACOES = ["PAISAGEM", "RETRATO"];
+const CAMPOS_LAYOUT_PADRAO = [
+  "margemSuperior",
+  "margemInferior",
+  "margemEsquerda",
+  "margemDireita",
+  "alinhamento",
+  "alinhamentoVertical",
+  "fonte",
+  "tamanhoFonte",
+  "entrelinha",
+  "corTexto",
+  "esquerdaQr",
+  "topoQr",
+  "tamanhoQr",
+  "alinhamentoCodigoQr",
+  "corQr",
+];
+const CAMPOS_IMAGEM_FUNDO = ["imagemFundo", "larguraFundo", "alturaFundo"];
+// Tipo cujo modelo padrão e página servem de referência de cada orientação.
+const TIPO_REFERENCIA_ORIENTACAO = { PAISAGEM: "PARTICIPACAO_EVENTO", RETRATO: "CARTA_ACEITE" };
+
+const orientacaoDe = (tipo) => {
+  const { largura, altura } = paginaCertificado(tipo);
+  return altura > largura ? "RETRATO" : "PAISAGEM";
+};
+
+const pegar = (origem, campos) => Object.fromEntries(campos.map((campo) => [campo, origem[campo] ?? null]));
+
+// Valores de fábrica do layout, para a edição que ainda não salvou o dela.
+function layoutBase(orientacao) {
+  return pegar(modeloPadrao(TIPO_REFERENCIA_ORIENTACAO[orientacao]), [...CAMPOS_IMAGEM_FUNDO, ...CAMPOS_LAYOUT_PADRAO]);
+}
+
+function agruparLayouts(linhas) {
+  const porEdicao = new Map();
+  for (const linha of linhas) {
+    const atual = porEdicao.get(linha.edicaoId) || { PAISAGEM: null, RETRATO: null };
+    atual[linha.orientacao] = linha;
+    porEdicao.set(linha.edicaoId, atual);
+  }
+  return porEdicao;
+}
+
+// { PAISAGEM: layout | null, RETRATO: layout | null } da edição.
+async function layoutsDe(edicaoId, db = prisma) {
+  const linhas = await db.layoutCertificado.findMany({ where: { edicaoId } });
+  return agruparLayouts(linhas).get(edicaoId) || { PAISAGEM: null, RETRATO: null };
+}
+
+// O modelo como vai para o PDF: com o layout padrão da edição por cima, se
+// ele usa e a edição tem um salvo.
+function comLayoutPadrao(modelo, layouts) {
+  const layout = layouts?.[orientacaoDe(modelo.tipo)];
+  if (!layout || !modelo.usarLayoutPadrao) return modelo;
+  return { ...modelo, ...pegar(layout, [...CAMPOS_IMAGEM_FUNDO, ...CAMPOS_LAYOUT_PADRAO]) };
+}
+
+// Modelo ainda não salvo: segue o layout padrão se a edição tiver um.
+const modeloPadraoDaEdicao = (tipo, deCategoria, layouts) => ({
+  ...modeloPadrao(tipo, deCategoria),
+  usarLayoutPadrao: Boolean(layouts?.[orientacaoDe(tipo)]),
+});
+
+// Layout para a tela: o salvo, ou os valores de fábrica (salvo: false).
+function projetarLayouts(layouts) {
+  return Object.fromEntries(
+    ORIENTACOES.map((orientacao) => {
+      const linha = layouts[orientacao];
+      return [orientacao, { orientacao, ...(linha ? pegar(linha, [...CAMPOS_IMAGEM_FUNDO, ...CAMPOS_LAYOUT_PADRAO]) : layoutBase(orientacao)), salvo: Boolean(linha) }];
+    })
+  );
 }
 
 // Nos tipos liberados por um marco da edição, liberadoEm é o do marco.
@@ -299,10 +381,11 @@ async function carregarFundo(url) {
 // Vários tipos podem apontar pro mesmo arquivo ("Copiar layout").
 async function removerFundoSeSemUso(url) {
   if (!url) return;
-  const emUso = await prisma.modeloCertificado.count({
-    where: { OR: [{ imagemFundo: url }, { imagemFundoVerso: url }] },
-  });
-  if (emUso > 0) return;
+  const [emModelos, emLayouts] = await Promise.all([
+    prisma.modeloCertificado.count({ where: { OR: [{ imagemFundo: url }, { imagemFundoVerso: url }] } }),
+    prisma.layoutCertificado.count({ where: { imagemFundo: url } }),
+  ]);
+  if (emModelos + emLayouts > 0) return;
   cacheFundos.delete(url);
   await storageService.removerImagemPublica(url).catch((erro) => {
     console.error("[certificados] Falha ao remover fundo antigo:", erro.message);
@@ -348,28 +431,35 @@ async function resolverSlot(edicaoId, slot, db = prisma) {
 const chaveModelo = (categoriaId) => categoriaId || "";
 
 // Um modelo por slot: os tipos fixos e uma entrada por categoria extra.
-async function modelosDaEdicao(edicaoId, db = prisma, categorias = null) {
-  const [salvos, listaCategorias] = await Promise.all([
+async function modelosDaEdicao(edicaoId, db = prisma, categorias = null, layouts = null) {
+  const [salvos, listaCategorias, layoutsDaEdicao] = await Promise.all([
     db.modeloCertificado.findMany({ where: { edicaoId } }),
     categorias ?? categoriasDaEdicao(edicaoId, db),
+    layouts ?? layoutsDe(edicaoId, db),
   ]);
   const porSlot = new Map(salvos.map((m) => [slotDe(m.tipo, m.categoriaId), m]));
   return Object.fromEntries([
-    ...TIPOS.map((tipo) => [tipo, porSlot.get(tipo) || modeloPadrao(tipo)]),
+    ...TIPOS.map((tipo) => [tipo, porSlot.get(tipo) || modeloPadraoDaEdicao(tipo, false, layoutsDaEdicao)]),
     ...listaCategorias.map((c) => {
       const slot = slotDe("EQUIPE_EVENTO", c.id);
-      return [slot, porSlot.get(slot) || modeloPadrao("EQUIPE_EVENTO", true)];
+      return [slot, porSlot.get(slot) || modeloPadraoDaEdicao("EQUIPE_EVENTO", true, layoutsDaEdicao)];
     }),
   ]);
 }
 
-// slot: o tipo ou "EQUIPE_EVENTO:<categoriaId>".
-async function modeloDoTipo(edicaoId, slot, db = prisma) {
+// slot: o tipo ou "EQUIPE_EVENTO:<categoriaId>". Com resolver (padrão), já com
+// o layout padrão da edição aplicado — o que vai para o PDF; sem ele, o
+// modelo como está salvo (o que o formulário edita).
+async function modeloDoTipo(edicaoId, slot, db = prisma, resolver = true) {
   const { tipo, categoriaId } = separarSlot(slot);
-  const salvo = await db.modeloCertificado.findUnique({
-    where: { edicaoId_tipo_categoriaChave: { edicaoId, tipo, categoriaChave: chaveModelo(categoriaId) } },
-  });
-  return salvo || modeloPadrao(tipo, Boolean(categoriaId));
+  const [salvo, layouts] = await Promise.all([
+    db.modeloCertificado.findUnique({
+      where: { edicaoId_tipo_categoriaChave: { edicaoId, tipo, categoriaChave: chaveModelo(categoriaId) } },
+    }),
+    layoutsDe(edicaoId, db),
+  ]);
+  const modelo = salvo || modeloPadraoDaEdicao(tipo, Boolean(categoriaId), layouts);
+  return resolver ? comLayoutPadrao(modelo, layouts) : modelo;
 }
 
 function cargaHorariaDe(modelo, dados) {
@@ -556,12 +646,12 @@ function situacaoEmail(certificado) {
 
 async function listar(edicaoId) {
   const edicao = await buscarEdicao(edicaoId);
-  const categorias = await categoriasDaEdicao(edicaoId);
+  const [categorias, layouts] = await Promise.all([categoriasDaEdicao(edicaoId), layoutsDe(edicaoId)]);
   // Tipos fixos da tela + uma entrada por categoria extra da equipe.
   const slots = [...TIPOS_TELA_CERTIFICADOS, ...categorias.map((c) => slotDe("EQUIPE_EVENTO", c.id))];
   const nomeDaCategoria = new Map(categorias.map((c) => [c.id, c.nome]));
   const [modelos, certificados, elegiveisPorSlot, simulacoes, atividadesVerso, atividades, equipe, convidados] = await Promise.all([
-    modelosDaEdicao(edicaoId, prisma, categorias),
+    modelosDaEdicao(edicaoId, prisma, categorias, layouts),
     prisma.certificado.findMany({
       where: { edicaoId, tipo: { in: TIPOS_TELA_CERTIFICADOS } },
       select: {
@@ -627,6 +717,17 @@ async function listar(edicaoId) {
       return { tipo: slot, rotulo: nomeCategoria || ROTULOS_TIPO[slot], categoria: Boolean(nomeCategoria) };
     }),
     categorias,
+    layouts: projetarLayouts(layouts),
+    // Texto e valores de exemplo para a prévia do layout padrão de cada orientação.
+    exemplosLayout: Object.fromEntries(
+      ORIENTACOES.map((orientacao) => {
+        const referencia = TIPO_REFERENCIA_ORIENTACAO[orientacao];
+        return [
+          orientacao,
+          { texto: TEXTOS_PADRAO[referencia], valores: valoresExemplo(edicao, referencia, modeloPadrao(referencia)) },
+        ];
+      })
+    ),
     atividades,
     modelos: Object.fromEntries(slots.map((slot) => [slot, projetarModelo(modelos[slot])])),
     marcadores: {
@@ -694,6 +795,37 @@ function validarTexto(tipo, texto) {
   return sanitizado;
 }
 
+// Imagem de fundo da frente de um modelo ou do layout padrão. valor:
+// undefined = mantém; null = remove; data URI = arquivo novo (sobe pro
+// bucket); URL = reaproveita o fundo de outro modelo/layout da edição
+// ("Copiar layout"). arquivoNovo é o que subiu agora, para desfazer se o
+// salvamento falhar.
+async function resolverImagemFundo(edicaoId, valor, atual) {
+  let imagem = {
+    imagemFundo: atual?.imagemFundo ?? null,
+    larguraFundo: atual?.larguraFundo ?? null,
+    alturaFundo: atual?.alturaFundo ?? null,
+  };
+  let arquivoNovo = null;
+
+  if (valor === null) {
+    imagem = { imagemFundo: null, larguraFundo: null, alturaFundo: null };
+  } else if (typeof valor === "string" && valor.startsWith("data:")) {
+    const { buffer } = storageService.decodificarDataUri(valor);
+    const normalizado = await normalizarFundo(buffer);
+    arquivoNovo = await storageService.salvarBufferPublico(normalizado.buffer, "image/jpeg", "jpg", PASTA_FUNDOS);
+    imagem = { imagemFundo: arquivoNovo, larguraFundo: normalizado.largura, alturaFundo: normalizado.altura };
+  } else if (typeof valor === "string" && valor !== atual?.imagemFundo) {
+    const selecao = { imagemFundo: true, larguraFundo: true, alturaFundo: true };
+    const origem =
+      (await prisma.modeloCertificado.findFirst({ where: { edicaoId, imagemFundo: valor }, select: selecao })) ||
+      (await prisma.layoutCertificado.findFirst({ where: { edicaoId, imagemFundo: valor }, select: selecao }));
+    if (!origem) throw new ErroHttp(400, "Imagem de fundo inválida. Envie o arquivo novamente.");
+    imagem = origem;
+  }
+  return { imagem, arquivoNovo };
+}
+
 async function salvarModelo(edicaoId, slot, corpo) {
   await buscarEdicao(edicaoId);
   const { tipo, categoriaId } = await resolverSlot(edicaoId, slot);
@@ -703,29 +835,7 @@ async function salvarModelo(edicaoId, slot, corpo) {
     where: { edicaoId_tipo_categoriaChave: { edicaoId, tipo, categoriaChave } },
   });
 
-  let imagem = {
-    imagemFundo: atual?.imagemFundo ?? null,
-    larguraFundo: atual?.larguraFundo ?? null,
-    alturaFundo: atual?.alturaFundo ?? null,
-  };
-  let arquivoNovo = null;
-
-  if (corpo.imagemFundo === null) {
-    imagem = { imagemFundo: null, larguraFundo: null, alturaFundo: null };
-  } else if (typeof corpo.imagemFundo === "string" && corpo.imagemFundo.startsWith("data:")) {
-    const { buffer } = storageService.decodificarDataUri(corpo.imagemFundo);
-    const normalizado = await normalizarFundo(buffer);
-    arquivoNovo = await storageService.salvarBufferPublico(normalizado.buffer, "image/jpeg", "jpg", PASTA_FUNDOS);
-    imagem = { imagemFundo: arquivoNovo, larguraFundo: normalizado.largura, alturaFundo: normalizado.altura };
-  } else if (typeof corpo.imagemFundo === "string" && corpo.imagemFundo !== atual?.imagemFundo) {
-    // URL só vale se for o fundo de outro tipo da mesma edição (Copiar layout).
-    const origem = await prisma.modeloCertificado.findFirst({
-      where: { edicaoId, imagemFundo: corpo.imagemFundo },
-      select: { imagemFundo: true, larguraFundo: true, alturaFundo: true },
-    });
-    if (!origem) throw new ErroHttp(400, "Imagem de fundo inválida. Envie o arquivo novamente.");
-    imagem = origem;
-  }
+  const { imagem, arquivoNovo } = await resolverImagemFundo(edicaoId, corpo.imagemFundo, atual);
 
   // Fundo do verso: mesmas regras do fundo da frente (null remove, data URI
   // é arquivo novo, URL só se já for um fundo desta edição).
@@ -744,15 +854,22 @@ async function salvarModelo(edicaoId, slot, corpo) {
     }
     imagemVerso = { imagemFundoVerso: arquivoNovoVerso };
   } else if (typeof corpo.imagemFundoVerso === "string" && corpo.imagemFundoVerso !== atual?.imagemFundoVerso) {
-    const origem = await prisma.modeloCertificado.findFirst({
+    const origem = (await prisma.modeloCertificado.findFirst({
       where: { edicaoId, OR: [{ imagemFundo: corpo.imagemFundoVerso }, { imagemFundoVerso: corpo.imagemFundoVerso }] },
       select: { id: true },
-    });
+    })) || (await prisma.layoutCertificado.findFirst({ where: { edicaoId, imagemFundo: corpo.imagemFundoVerso }, select: { id: true } }));
     if (!origem) throw new ErroHttp(400, "Imagem de fundo do verso inválida. Envie o arquivo novamente.");
     imagemVerso = { imagemFundoVerso: corpo.imagemFundoVerso };
   }
 
   const dados = { texto, ...imagem, ...imagemVerso };
+  if (corpo.usarLayoutPadrao !== undefined) {
+    if (corpo.usarLayoutPadrao && !(await layoutsDe(edicaoId))[orientacaoDe(tipo)]) {
+      if (arquivoNovo) await storageService.removerImagemPublica(arquivoNovo).catch(() => {});
+      throw new ErroHttp(409, "Salve o layout padrão da edição antes de usá-lo nos modelos.");
+    }
+    dados.usarLayoutPadrao = Boolean(corpo.usarLayoutPadrao);
+  }
   for (const campo of CAMPOS_LAYOUT) {
     if (corpo[campo] !== undefined) dados[campo] = corpo[campo];
   }
@@ -828,21 +945,29 @@ function modeloSemMeta(modelo) {
 }
 
 // PDF de exemplo com o modelo ainda não salvo (o que está no formulário).
+// Fundo da prévia: o arquivo ainda não salvo do formulário (data URI), um já
+// salvo (URL) ou, sem nada novo, o atual.
+async function fundoDaPrevia(valor, atual) {
+  if (typeof valor === "string" && valor.startsWith("data:")) {
+    return (await normalizarFundo(storageService.decodificarDataUri(valor).buffer)).buffer;
+  }
+  if (typeof valor === "string" && storageService.ehUrlPublica(valor)) return carregarFundo(valor);
+  if (valor === undefined && atual) return carregarFundo(atual);
+  return null;
+}
+
 async function previa(edicaoId, slot, corpo, simulacao = null, quantidadeAtividadesVerso = null) {
   const edicao = await buscarEdicao(edicaoId);
   const { tipo, categoria } = await resolverSlot(edicaoId, slot);
-  const atual = await modeloDoTipo(edicaoId, slot);
+  const [atual, layouts] = await Promise.all([modeloDoTipo(edicaoId, slot, prisma, false), layoutsDe(edicaoId)]);
 
-  let imagemFundo = null;
-  if (typeof corpo.imagemFundo === "string" && corpo.imagemFundo.startsWith("data:")) {
-    imagemFundo = (await normalizarFundo(storageService.decodificarDataUri(corpo.imagemFundo).buffer)).buffer;
-  } else if (typeof corpo.imagemFundo === "string" && storageService.ehUrlPublica(corpo.imagemFundo)) {
-    imagemFundo = await carregarFundo(corpo.imagemFundo);
-  } else if (corpo.imagemFundo === undefined && atual.imagemFundo) {
-    imagemFundo = await carregarFundo(atual.imagemFundo);
-  }
-
-  const modelo = { ...atual, ...corpo, texto: sanitizarTextoCertificado(corpo.texto) };
+  // Com o layout padrão ligado, o fundo é o dele; senão, o do formulário.
+  const modeloFormulario = { ...atual, ...corpo, texto: sanitizarTextoCertificado(corpo.texto) };
+  const modelo = comLayoutPadrao(modeloFormulario, layouts);
+  const usaPadrao = modelo !== modeloFormulario;
+  const imagemFundo = usaPadrao
+    ? await carregarFundo(modelo.imagemFundo)
+    : await fundoDaPrevia(corpo.imagemFundo, atual.imagemFundo);
 
   const valores = { ...valoresExemplo(edicao, tipo, modelo, categoria?.nome), ...valoresSimulados(tipo, simulacao) };
   if (corpo.imagemFundoVerso === undefined) modelo.imagemFundoVerso = atual.imagemFundoVerso;
@@ -869,6 +994,63 @@ async function previa(edicaoId, slot, corpo, simulacao = null, quantidadeAtivida
     titulo: `Prévia — ${categoria?.nome || ROTULOS_TIPO[tipo]}`,
     pagina: paginaCertificado(tipo),
     verso,
+  });
+}
+
+function exigirOrientacao(orientacao) {
+  if (!ORIENTACOES.includes(orientacao)) throw new ErroHttp(404, "Orientação de certificado não encontrada.");
+}
+
+// Layout padrão da edição para a orientação (fundo, área do texto, tipografia
+// e QR). Vale para os modelos com usarLayoutPadrao; os próprios deles ficam
+// guardados.
+async function salvarLayout(edicaoId, orientacao, corpo) {
+  exigirOrientacao(orientacao);
+  await buscarEdicao(edicaoId);
+  const atual = await prisma.layoutCertificado.findUnique({
+    where: { edicaoId_orientacao: { edicaoId, orientacao } },
+  });
+  const { imagem, arquivoNovo } = await resolverImagemFundo(edicaoId, corpo.imagemFundo, atual);
+
+  const dados = { ...imagem };
+  for (const campo of CAMPOS_LAYOUT_PADRAO) {
+    if (corpo[campo] !== undefined) dados[campo] = corpo[campo];
+  }
+
+  let layout;
+  try {
+    layout = await prisma.layoutCertificado.upsert({
+      where: { edicaoId_orientacao: { edicaoId, orientacao } },
+      create: { ...layoutBase(orientacao), ...dados, edicaoId, orientacao },
+      update: dados,
+    });
+  } catch (erro) {
+    if (arquivoNovo) await storageService.removerImagemPublica(arquivoNovo).catch(() => {});
+    throw erro;
+  }
+  if (atual?.imagemFundo && atual.imagemFundo !== layout.imagemFundo) await removerFundoSeSemUso(atual.imagemFundo);
+  return projetarLayouts({ ...(await layoutsDe(edicaoId)) })[orientacao];
+}
+
+// PDF de exemplo do layout (ainda não salvo) com o texto padrão de um tipo da
+// orientação.
+async function previaLayout(edicaoId, orientacao, corpo) {
+  exigirOrientacao(orientacao);
+  const edicao = await buscarEdicao(edicaoId);
+  const tipo = TIPO_REFERENCIA_ORIENTACAO[orientacao];
+  const atual = (await layoutsDe(edicaoId))[orientacao];
+  const imagemFundo = await fundoDaPrevia(corpo.imagemFundo, atual?.imagemFundo);
+  const modelo = { ...modeloPadrao(tipo), ...pegar(corpo, CAMPOS_LAYOUT_PADRAO.filter((c) => corpo[c] !== undefined)) };
+  const valores = valoresExemplo(edicao, tipo, modelo);
+  return gerarPdfCertificado({
+    modelo,
+    valores,
+    codigo: valores.codigo,
+    urlValidacao: urlValidacao("ABCDEFGHJKMN"),
+    imagemFundo,
+    titulo: `Prévia — layout padrão (A4 ${orientacao === "RETRATO" ? "retrato" : "paisagem"})`,
+    pagina: paginaCertificado(tipo),
+    verso: null,
   });
 }
 
@@ -1207,7 +1389,7 @@ function filtroDoUsuario(usuarioId) {
 // por um marco da edição entram quando o marco já aconteceu, com modelo
 // salvo ou não (aí vale o modelo padrão).
 async function modelosLiberados(edicaoIds) {
-  const [modelos, edicoes] = await Promise.all([
+  const [modelos, edicoes, linhasLayout] = await Promise.all([
     prisma.modeloCertificado.findMany({
       where: {
         edicaoId: { in: edicaoIds },
@@ -1218,15 +1400,21 @@ async function modelosLiberados(edicaoIds) {
       where: { id: { in: edicaoIds } },
       select: { id: true, resultadoDivulgadoEm: true, resultadoMonitoriaDivulgadoEm: true },
     }),
+    prisma.layoutCertificado.findMany({ where: { edicaoId: { in: edicaoIds } } }),
   ]);
+  const layoutsPorEdicao = agruparLayouts(linhasLayout);
+  const layoutsDaEdicao = (id) => layoutsPorEdicao.get(id) || { PAISAGEM: null, RETRATO: null };
   const mapa = new Map(
-    modelos.filter((m) => !liberadoComResultado(m.tipo)).map((m) => [`${m.edicaoId}:${slotDe(m.tipo, m.categoriaId)}`, m])
+    modelos
+      .filter((m) => !liberadoComResultado(m.tipo))
+      .map((m) => [`${m.edicaoId}:${slotDe(m.tipo, m.categoriaId)}`, comLayoutPadrao(m, layoutsDaEdicao(m.edicaoId))])
   );
   for (const edicao of edicoes) {
     for (const tipo of TIPOS_LIBERADOS_COM_RESULTADO) {
       if (!marcoLiberacao(edicao, tipo)) continue;
       const salvo = modelos.find((m) => m.edicaoId === edicao.id && m.tipo === tipo && !m.categoriaId);
-      mapa.set(`${edicao.id}:${tipo}`, comLiberacaoDaEdicao(salvo || { ...modeloPadrao(tipo), edicaoId: edicao.id }, edicao));
+      const base = salvo || { ...modeloPadraoDaEdicao(tipo, false, layoutsDaEdicao(edicao.id)), edicaoId: edicao.id };
+      mapa.set(`${edicao.id}:${tipo}`, comLiberacaoDaEdicao(comLayoutPadrao(base, layoutsDaEdicao(edicao.id)), edicao));
     }
   }
   return mapa;
@@ -1398,7 +1586,7 @@ const TIPOS_CARTA = ["CARTA_ACEITE"];
 async function listarCartasAceite(edicaoId) {
   const edicao = await buscarEdicao(edicaoId);
   const [modeloSalvo, elegiveis, cartas] = await Promise.all([
-    modeloDoTipo(edicaoId, "CARTA_ACEITE"),
+    modeloDoTipo(edicaoId, "CARTA_ACEITE", prisma, false),
     listarElegiveis(prisma, edicao, "CARTA_ACEITE"),
     prisma.certificado.findMany({
       where: { edicaoId, tipo: "CARTA_ACEITE" },
@@ -1426,6 +1614,7 @@ async function listarCartasAceite(edicaoId) {
   return {
     divulgadoEm: edicao.resultadoDivulgadoEm,
     criterio: criterioCartaDe(edicao),
+    layouts: projetarLayouts(await layoutsDe(edicaoId)),
     modelo: projetarModelo(modelo),
     marcadores: MARCADORES_POR_TIPO.CARTA_ACEITE,
     exemplo: valoresExemplo(edicao, "CARTA_ACEITE", modelo),
@@ -1515,7 +1704,7 @@ const TIPOS_DECLARACAO_MONITORIA = ["DECLARACAO_MONITORIA"];
 async function listarDeclaracoesMonitoria(edicaoId) {
   const edicao = await buscarEdicao(edicaoId);
   const [modeloSalvo, elegiveis, declaracoes] = await Promise.all([
-    modeloDoTipo(edicaoId, "DECLARACAO_MONITORIA"),
+    modeloDoTipo(edicaoId, "DECLARACAO_MONITORIA", prisma, false),
     listarElegiveis(prisma, edicao, "DECLARACAO_MONITORIA"),
     prisma.certificado.findMany({
       where: { edicaoId, tipo: "DECLARACAO_MONITORIA" },
@@ -1539,6 +1728,7 @@ async function listarDeclaracoesMonitoria(edicaoId) {
 
   return {
     divulgadoEm: edicao.resultadoMonitoriaDivulgadoEm,
+    layouts: projetarLayouts(await layoutsDe(edicaoId)),
     modelo: projetarModelo(modelo),
     marcadores: MARCADORES_POR_TIPO.DECLARACAO_MONITORIA,
     exemplo: valoresExemplo(edicao, "DECLARACAO_MONITORIA", modelo),
@@ -2057,6 +2247,8 @@ module.exports = {
   sincronizarDeclaracoesMonitoria,
   validar,
   pdfPublico,
+  salvarLayout,
+  previaLayout,
   criarCategoria,
   renomearCategoria,
   excluirCategoria,

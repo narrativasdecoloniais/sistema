@@ -647,6 +647,7 @@ model Edicao {
   certificados                  Certificado[]
   membrosEquipe                 MembroEquipe[]
   categoriasCertificado         CategoriaCertificado[]
+  layoutsCertificado            LayoutCertificado[]
   anais                         AnaisEdicao?
   artigosAnais                  ArtigoAnais[]
   enviosEmail                   EnvioEmail[]
@@ -1306,11 +1307,55 @@ model ModeloCertificado {
   margemVersoHorizontal Float                          @default(25)
   margemVersoVertical   Float                          @default(22)
   corDestaqueVerso      String                         @default("#8A4B2A")
+  // Com o layout padrão da edição (LayoutCertificado da orientação do tipo)
+  // ligado, ele vale no lugar dos campos de layout deste modelo (que ficam
+  // guardados e voltam ao "Personalizar"). Os modelos anteriores à tabela
+  // entram como personalizados, então nada muda de aparência.
+  usarLayoutPadrao      Boolean                        @default(false)
   liberadoEm            DateTime?
   updatedAt             DateTime                       @updatedAt
 
   @@unique([edicaoId, tipo, categoriaChave])
   @@map("modelos_certificado")
+}
+
+enum OrientacaoCertificado {
+  PAISAGEM
+  RETRATO
+}
+
+// Layout padrão da edição por orientação da página (A4 paisagem: todos os
+// certificados menos a carta de aceite e a declaração de monitoria, que são
+// A4 retrato): fundo, área do texto, tipografia e QR code compartilhados pelos
+// modelos que usam o padrão (ModeloCertificado.usarLayoutPadrao). Texto,
+// carga horária e verso continuam de cada modelo.
+model LayoutCertificado {
+  id                  String                         @id @default(uuid())
+  edicaoId            String
+  edicao              Edicao                         @relation(fields: [edicaoId], references: [id], onDelete: Cascade)
+  orientacao          OrientacaoCertificado
+  imagemFundo         String?
+  larguraFundo        Int?
+  alturaFundo         Int?
+  margemSuperior      Float
+  margemInferior      Float
+  margemEsquerda      Float
+  margemDireita       Float
+  alinhamento         AlinhamentoCertificado         @default(CENTRO)
+  alinhamentoVertical AlinhamentoVerticalCertificado @default(CENTRO)
+  fonte               FonteCertificado               @default(ARCHIVO)
+  tamanhoFonte        Float                          @default(16)
+  entrelinha          Float                          @default(1.4)
+  corTexto            String                         @default("#2B2622")
+  esquerdaQr          Float
+  topoQr              Float
+  tamanhoQr           Float                          @default(24)
+  alinhamentoCodigoQr AlinhamentoCertificado         @default(CENTRO)
+  corQr               String                         @default("#000000")
+  updatedAt           DateTime                       @updatedAt
+
+  @@unique([edicaoId, orientacao])
+  @@map("layouts_certificado")
 }
 
 // Certificado emitido. chave identifica "o mesmo certificado" entre uma

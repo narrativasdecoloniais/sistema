@@ -131,6 +131,7 @@ export default function DeclaracaoMonitoriaAba({ edicaoId }) {
           alterarForm={setForm}
           modeloSalvo={dados.modelo}
           alterado={modeloAlterado}
+          layoutPadrao={dados.layouts?.RETRATO}
           marcadores={dados.marcadores}
           exemplo={dados.exemplo}
           aoSalvar={(modelo) => {

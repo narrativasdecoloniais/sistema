@@ -11,6 +11,8 @@ router.put("/modelos/:tipo", certificadosController.salvarModelo);
 router.post("/modelos/:tipo/previa", certificadosController.previa);
 router.post("/modelos/:tipo/gerar", certificadosController.gerar);
 router.patch("/modelos/:tipo/liberacao", certificadosController.definirLiberacao);
+router.put("/layout/:orientacao", certificadosController.salvarLayout);
+router.post("/layout/:orientacao/previa", certificadosController.previaLayout);
 router.put("/criterio-presenca", certificadosController.salvarCriterioPresenca);
 router.put("/minimo-avaliacoes", certificadosController.salvarMinimoAvaliacoes);
 router.post("/manual", certificadosController.incluirManual);

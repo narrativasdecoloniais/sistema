@@ -8,6 +8,7 @@ import CampoLogo from "./CampoLogo";
 import CampoIntervalo from "./CampoIntervalo";
 import CampoNumero from "./CampoNumero";
 import CampoCheckbox from "./CampoCheckbox";
+import CampoRadioSecao from "./CampoRadioSecao";
 import CampoTexto from "./CampoTexto";
 import CampoSelecao from "./CampoSelecao";
 import PreviaCertificado from "./PreviaCertificado";
@@ -51,6 +52,8 @@ export const CAMPOS_MODELO = [
   "alinhamentoCodigoQr",
   "corQr",
   "cargaHoraria",
+  // Usa o layout padrão da edição no lugar dos campos de layout deste modelo.
+  "usarLayoutPadrao",
   // Verso com as atividades (só participação no evento).
   "versoAtividades",
   "tituloVerso",
@@ -65,8 +68,16 @@ const CAMPOS_VERSO = CAMPOS_MODELO.filter((campo) => /Verso$/.test(campo) || cam
 // "Copiar layout" leva o fundo e a posição/tipografia/QR da frente — o texto,
 // a carga horária e o verso são de cada tipo.
 const CAMPOS_LAYOUT = CAMPOS_MODELO.filter(
-  (campo) => !["texto", "cargaHoraria"].includes(campo) && !CAMPOS_VERSO.includes(campo)
+  (campo) => !["texto", "cargaHoraria", "usarLayoutPadrao"].includes(campo) && !CAMPOS_VERSO.includes(campo)
 );
+
+// Formulário do layout padrão da edição: os campos de layout do layout salvo
+// mais o texto de exemplo (só para a prévia — não é enviado).
+export function formDoLayout(layout, texto) {
+  return { ...Object.fromEntries(CAMPOS_LAYOUT.map((campo) => [campo, layout[campo] ?? null])), texto };
+}
+
+export const camposDoLayout = (form) => Object.fromEntries(CAMPOS_LAYOUT.map((campo) => [campo, form[campo]]));
 
 const TIPO_COM_VERSO = "PARTICIPACAO_EVENTO";
 const QUANTIDADES_PREVIA_VERSO = [1, 2, 3, 4, 6, 8, 9, 12, 16, 20];
@@ -148,6 +159,13 @@ export default function ModeloCertificadoForm({
   // verso e o título padrão dele.
   criterioPresenca = null,
   outrosTipos = [],
+  // Layout padrão da edição da orientação deste tipo ({ ..., salvo }); sem ele
+  // (ou com modoLayout) o seletor "Layout" não aparece.
+  layoutPadrao = null,
+  // Edita o próprio layout padrão (fundo, área do texto, tipografia, QR) em vez
+  // de um modelo: sem texto, carga horária, verso nem cópia de layout; tipo é o
+  // tipo de referência da orientação.
+  modoLayout = false,
   aoSalvar,
   // Rotas do modelo — por padrão as de Certificados; a carta de aceite usa as
   // da tela Submissões › Carta de aceite (CartasAceitePainel.jsx) e a
@@ -190,8 +208,25 @@ export default function ModeloCertificadoForm({
     [exemplo, simulacao, form.cargaHoraria]
   );
   const desconhecidos = marcadoresDesconhecidos(form.texto, marcadores);
-  const avisos = form.imagemFundo ? avisosFundo(dimensoes, pagina) : [];
+  const usaPadrao = !modoLayout && Boolean(layoutPadrao?.salvo && form.usarLayoutPadrao);
+  // O que a prévia e a validação enxergam: com o padrão ligado, o layout dele.
+  const formEfetivo = useMemo(
+    () => (usaPadrao ? { ...form, ...camposDoLayout(layoutPadrao) } : form),
+    [usaPadrao, form, layoutPadrao]
+  );
+  const avisos = form.imagemFundo && !usaPadrao ? avisosFundo(dimensoes, pagina) : [];
   const limitesQr = limitesPosicaoQr(pagina, form.tamanhoQr);
+
+  // Personalizar parte do layout padrão atual; voltar ao padrão só liga a opção
+  // (os campos próprios ficam guardados no modelo).
+  function escolherLayout(padrao) {
+    if (padrao) {
+      alterarForm({ ...form, usarLayoutPadrao: true });
+      return;
+    }
+    setDimensoes(null);
+    alterarForm({ ...form, ...camposDoLayout(layoutPadrao), usarLayoutPadrao: false });
+  }
 
   function alterar(campo, valor) {
     alterarForm({ ...form, [campo]: valor });
@@ -217,7 +252,7 @@ export default function ModeloCertificadoForm({
   }
 
   function validar() {
-    const resultado = modeloCertificadoSchema(pagina).safeParse(form);
+    const resultado = modeloCertificadoSchema(pagina).safeParse(formEfetivo);
     if (resultado.success) {
       setErros({});
       return true;
@@ -236,9 +271,15 @@ export default function ModeloCertificadoForm({
     if (!validar()) return;
     setSalvando(true);
     try {
-      const resposta = await api.salvarModelo(edicaoId, tipo, form);
-      notificar(resposta.mensagem);
-      aoSalvar(resposta.modelo);
+      if (modoLayout) {
+        const resposta = await api.salvarLayout(edicaoId, pagina.retrato ? "RETRATO" : "PAISAGEM", camposDoLayout(form));
+        notificar(resposta.mensagem);
+        aoSalvar(resposta.layout);
+      } else {
+        const resposta = await api.salvarModelo(edicaoId, tipo, form);
+        notificar(resposta.mensagem);
+        aoSalvar(resposta.modelo);
+      }
     } catch (erro) {
       notificar(erro.message, "erro");
     } finally {
@@ -253,11 +294,13 @@ export default function ModeloCertificadoForm({
     const janela = window.open("", "_blank");
     setGerandoPrevia(true);
     try {
-      const blob = await api.previa(edicaoId, tipo, {
-        ...form,
-        simulacao,
-        ...(versoAtivo ? { quantidadeAtividadesVerso: quantidadeVerso } : {}),
-      });
+      const blob = modoLayout
+        ? await api.previaLayout(edicaoId, pagina.retrato ? "RETRATO" : "PAISAGEM", camposDoLayout(form))
+        : await api.previa(edicaoId, tipo, {
+            ...form,
+            simulacao,
+            ...(versoAtivo ? { quantidadeAtividadesVerso: quantidadeVerso } : {}),
+          });
       if (janela) janela.location.href = URL.createObjectURL(blob);
       else salvarBlob(blob, `previa-${documento.arquivo}.pdf`);
     } catch (erro) {
@@ -280,6 +323,36 @@ export default function ModeloCertificadoForm({
   return (
     <div className={styles.gradeModelo}>
       <div className={styles.controles}>
+        {!modoLayout && layoutPadrao && (
+          <Secao
+            titulo="Layout"
+            descricao="Fundo, área do texto, tipografia e QR code. O layout padrão da edição é editado na aba Layout padrão de Certificados e vale para todos os modelos que o usam."
+          >
+            <CampoRadioSecao
+              id={`layout-${tipo}`}
+              valor={usaPadrao ? "PADRAO" : "PROPRIO"}
+              onChange={(valor) => escolherLayout(valor === "PADRAO")}
+              opcoes={[
+                ...(layoutPadrao.salvo || usaPadrao ? [{ valor: "PADRAO", rotulo: "Usar o layout padrão da edição" }] : []),
+                { valor: "PROPRIO", rotulo: "Personalizar este modelo" },
+              ]}
+            />
+            {!layoutPadrao.salvo && (
+              <p className={styles.textoApoio}>
+                A edição ainda não tem um layout padrão salvo. Crie um na aba Layout padrão de Certificados para
+                reaproveitá-lo aqui.
+              </p>
+            )}
+            {usaPadrao && (
+              <p className={styles.textoApoio}>
+                Este modelo usa o fundo, a área do texto, a tipografia e o QR code do layout padrão. Aqui só o texto e
+                a carga horária são próprios; a prévia já mostra o layout padrão.
+              </p>
+            )}
+          </Secao>
+        )}
+
+        {!usaPadrao && (
         <Secao
           titulo="Imagem de fundo"
           descricao={
@@ -322,7 +395,9 @@ export default function ModeloCertificadoForm({
             </p>
           ))}
         </Secao>
+        )}
 
+        {!modoLayout && (
         <Secao
           titulo="Texto"
           descricao={`Clique num campo dinâmico para inseri-lo onde está o cursor. Cada campo é trocado pelo dado ${documento.dado}.`}
@@ -363,7 +438,10 @@ export default function ModeloCertificadoForm({
             </p>
           )}
         </Secao>
+        )}
 
+        {!usaPadrao && (
+        <>
         <Secao
           titulo="Área do texto"
           descricao={`Distância de cada borda da página até o texto, em milímetros (a página tem ${pagina.largura} × ${pagina.altura} mm). A área aparece tracejada na prévia.`}
@@ -559,8 +637,10 @@ export default function ModeloCertificadoForm({
             </div>
           </div>
         </Secao>
+        </>
+        )}
 
-        {!TIPOS_SEM_CARGA.includes(tipo) && (
+        {!modoLayout && !TIPOS_SEM_CARGA.includes(tipo) && (
           <Secao titulo="Carga horária" descricao={AJUDA_CARGA[tipo.split(":")[0]]}>
             <div className={styles.campoCurto}>
               <CampoNumero
@@ -576,7 +656,7 @@ export default function ModeloCertificadoForm({
           </Secao>
         )}
 
-        {temVerso && (
+        {!modoLayout && temVerso && (
           <Secao
             titulo="Verso com as atividades"
             descricao="Acrescenta ao certificado uma página com um cartão para cada atividade da pessoa — as mesmas que dão direito ao certificado de presença, conforme “Quem recebe” na aba Emitidos. Quem não tem nenhuma recebe só a frente."
@@ -661,7 +741,7 @@ export default function ModeloCertificadoForm({
       </div>
 
       <aside className={styles.lateral} aria-label="Prévia e ações">
-        <PreviaCertificado modelo={form} valores={valoresPrevia} pagina={pagina} aoCarregarFundo={setDimensoes} />
+        <PreviaCertificado modelo={formEfetivo} valores={valoresPrevia} pagina={pagina} aoCarregarFundo={setDimensoes} />
         <p className={styles.textoApoio}>
           Prévia aproximada
           {Object.keys(simulacao).length > 0 ? ", com os valores simulados abaixo" : ", com dados de exemplo"}. Use
@@ -675,14 +755,18 @@ export default function ModeloCertificadoForm({
           </Botao>
           <Botao type="button" carregando={salvando} disabled={!alterado} onClick={salvar}>
             <Save size={18} strokeWidth={1.5} aria-hidden="true" />
-            Salvar modelo
+            {modoLayout ? "Salvar layout" : "Salvar modelo"}
           </Botao>
         </div>
         <p className={styles.textoApoio}>
           {alterado
             ? "Há alterações não salvas."
             : modeloSalvo.salvo
-              ? "Modelo salvo."
+              ? modoLayout
+                ? "Layout padrão salvo."
+                : "Modelo salvo."
+              : modoLayout
+                ? "Ainda sem layout padrão: os modelos só passam a usá-lo depois que você salvar."
               : TIPOS_LIBERADOS_COM_RESULTADO.includes(tipo)
                 ? `Ainda vale o modelo padrão — as ${documento.plural} usam ele até você salvar um modelo próprio.`
                 : "Este tipo ainda usa o modelo padrão — salve para poder liberar os certificados."}
@@ -690,7 +774,7 @@ export default function ModeloCertificadoForm({
 
         {versoAtivo && atividadesPreviaVerso.length > 0 && (
           <PreviaVersoCertificado
-            modelo={form}
+            modelo={formEfetivo}
             valores={valoresPrevia}
             atividades={atividadesPreviaVerso}
             pagina={pagina}
@@ -702,14 +786,16 @@ export default function ModeloCertificadoForm({
           />
         )}
 
+        {!modoLayout && (
         <SimulacaoPrevia
           tipo={tipo}
           grupos={gruposSimulacao}
           escolhas={escolhasSimulacao}
           aoEscolher={(chave, indice) => setEscolhasSimulacao((atual) => ({ ...atual, [chave]: indice }))}
         />
+        )}
 
-        {outrosTipos.length > 0 && (
+        {!modoLayout && !usaPadrao && outrosTipos.length > 0 && (
           <div className={styles.copiarLayout}>
             <CampoSelecao
               id={`copiar-${tipo}`}

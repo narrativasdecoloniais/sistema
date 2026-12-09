@@ -63,14 +63,19 @@ const imagemFundoSchema = z
 
 // Margens conferidas contra a página do tipo (A4 paisagem; retrato na carta
 // de aceite e na declaração de monitoria).
-function modeloCertificadoSchema(tipo) {
+// soLayout: o layout padrão da edição (sem texto, carga horária nem verso).
+function modeloCertificadoSchema(tipo, { soLayout = false } = {}) {
   const pagina = paginaCertificado(tipo);
   const maxVertical = pagina.altura - 30;
   const maxHorizontal = pagina.largura - 37;
   return z
     .object({
       imagemFundo: imagemFundoSchema,
-      texto: z.string({ required_error: "Escreva o texto do certificado" }).max(50_000, "O texto está grande demais"),
+      texto: soLayout
+        ? z.string().max(50_000).optional()
+        : z.string({ required_error: "Escreva o texto do certificado" }).max(50_000, "O texto está grande demais"),
+      // Usa o layout padrão da edição no lugar dos campos de layout do modelo.
+      usarLayoutPadrao: z.boolean().optional(),
       margemSuperior: numero(0, maxVertical, "a margem superior"),
       margemInferior: numero(0, maxVertical, "a margem inferior"),
       margemEsquerda: numero(0, maxHorizontal, "a margem esquerda"),
@@ -119,6 +124,15 @@ function modeloCertificadoSchema(tipo) {
       path: ["topoQr"],
     });
 }
+
+// Layout padrão por orientação: confere as margens e o QR contra a página de
+// um tipo de referência dela.
+const TIPO_REFERENCIA_LAYOUT = { PAISAGEM: "PARTICIPACAO_EVENTO", RETRATO: "CARTA_ACEITE" };
+const orientacaoCertificadoSchema = z.enum(["PAISAGEM", "RETRATO"], {
+  errorMap: () => ({ message: "Orientação inválida" }),
+});
+const layoutCertificadoSchema = (orientacao) =>
+  modeloCertificadoSchema(TIPO_REFERENCIA_LAYOUT[orientacao], { soLayout: true });
 
 const liberacaoSchema = z.object({ liberado: z.boolean() });
 
@@ -224,6 +238,8 @@ module.exports = {
   envioEmailSchema,
   tipoCertificadoSchema,
   slotCertificadoSchema,
+  orientacaoCertificadoSchema,
+  layoutCertificadoSchema,
   categoriaCertificadoSchema,
   modeloCertificadoSchema,
   liberacaoSchema,

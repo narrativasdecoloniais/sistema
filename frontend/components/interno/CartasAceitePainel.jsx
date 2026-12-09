@@ -159,6 +159,7 @@ export default function CartasAceitePainel({ edicaoId, dadosIniciais }) {
           alterarForm={setForm}
           modeloSalvo={dados.modelo}
           alterado={modeloAlterado}
+          layoutPadrao={dados.layouts?.RETRATO}
           marcadores={dados.marcadores}
           exemplo={dados.exemplo}
           simulacoes={dados.simulacoes}

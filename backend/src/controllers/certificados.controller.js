@@ -2,6 +2,8 @@ const { z } = require("zod");
 const asyncHandler = require("../utils/asyncHandler");
 const {
   slotCertificadoSchema,
+  orientacaoCertificadoSchema,
+  layoutCertificadoSchema,
   categoriaCertificadoSchema,
   modeloCertificadoSchema,
   liberacaoSchema,
@@ -65,6 +67,20 @@ const previa = asyncHandler(async (req, res) => {
   const quantidade = quantidadeVersoPreviaSchema.parse(req.body.quantidadeAtividadesVerso);
   const buffer = await certificadosService.previa(req.params.edicaoId, slot, dados, simulacao, quantidade);
   return enviarPdf(res, { buffer, nomeArquivo: "previa-certificado.pdf" }, { inline: true });
+});
+
+const salvarLayout = asyncHandler(async (req, res) => {
+  const orientacao = orientacaoCertificadoSchema.parse(req.params.orientacao);
+  const dados = layoutCertificadoSchema(orientacao).parse(req.body);
+  const layout = await certificadosService.salvarLayout(req.params.edicaoId, orientacao, dados);
+  return res.json({ layout, mensagem: "Layout padrão salvo. Vale para os modelos que o usam." });
+});
+
+const previaLayout = asyncHandler(async (req, res) => {
+  const orientacao = orientacaoCertificadoSchema.parse(req.params.orientacao);
+  const dados = layoutCertificadoSchema(orientacao).parse(req.body);
+  const buffer = await certificadosService.previaLayout(req.params.edicaoId, orientacao, dados);
+  return enviarPdf(res, { buffer, nomeArquivo: "previa-layout-padrao.pdf" }, { inline: true });
 });
 
 const definirLiberacao = asyncHandler(async (req, res) => {
@@ -221,6 +237,8 @@ const retomarEnvioEmail = asyncHandler(async (req, res) => {
 });
 
 module.exports = {
+  salvarLayout,
+  previaLayout,
   criarCategoria,
   renomearCategoria,
   excluirCategoria,

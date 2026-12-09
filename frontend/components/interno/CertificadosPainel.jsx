@@ -1,12 +1,12 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import ModeloCertificadoForm, { formDoModelo } from "./ModeloCertificadoForm";
+import ModeloCertificadoForm, { camposDoLayout, formDoLayout, formDoModelo } from "./ModeloCertificadoForm";
 import CertificadosEmitidosAba from "./CertificadosEmitidosAba";
 import EquipeEventoAba from "./EquipeEventoAba";
 import ConvidadosAtividadesAba from "./ConvidadosAtividadesAba";
 import { useToast } from "./ToastProvider";
-import { certificadosAdmin } from "@/lib/certificados";
+import { certificadosAdmin, paginaCertificado } from "@/lib/certificados";
 import styles from "./AvaliacaoSubmissoesPainel.module.scss";
 import estilos from "./CertificadosPainel.module.scss";
 
@@ -24,6 +24,20 @@ export default function CertificadosPainel({ edicaoId, dadosIniciais }) {
   const [rascunhos, setRascunhos] = useState(() =>
     dadosIniciais
       ? Object.fromEntries(Object.entries(dadosIniciais.modelos).map(([tipo, modelo]) => [tipo, formDoModelo(modelo)]))
+      : {}
+  );
+
+  // Layout padrão da edição por orientação: rascunho (com o texto de exemplo
+  // só para a prévia) e orientação aberta na aba Layout padrão.
+  const [orientacaoAtiva, setOrientacaoAtiva] = useState("PAISAGEM");
+  const [rascunhosLayout, setRascunhosLayout] = useState(() =>
+    dadosIniciais
+      ? Object.fromEntries(
+          Object.keys(dadosIniciais.layouts).map((o) => [
+            o,
+            formDoLayout(dadosIniciais.layouts[o], dadosIniciais.exemplosLayout[o].texto),
+          ])
+        )
       : {}
   );
 
@@ -50,6 +64,40 @@ export default function CertificadosPainel({ edicaoId, dadosIniciais }) {
     recarregar();
   }
 
+  function aoSalvarLayout(orientacao, layout) {
+    setDados((atual) => ({ ...atual, layouts: { ...atual.layouts, [orientacao]: layout } }));
+    setRascunhosLayout((atual) => ({
+      ...atual,
+      [orientacao]: formDoLayout(layout, dados.exemplosLayout[orientacao].texto),
+    }));
+    // Modelos ainda sem registro passam a seguir o layout padrão.
+    setRascunhos((atual) =>
+      Object.fromEntries(
+        Object.entries(atual).map(([tipo, rascunho]) => [
+          tipo,
+          !dados.modelos[tipo]?.salvo && paginaCertificado(tipo).retrato === (orientacao === "RETRATO")
+            ? { ...rascunho, usarLayoutPadrao: true }
+            : rascunho,
+        ])
+      )
+    );
+    recarregar();
+  }
+
+  const layoutAlterado = (orientacao) =>
+    !iguais(
+      camposDoLayout(rascunhosLayout[orientacao]),
+      camposDoLayout(formDoLayout(dados.layouts[orientacao], ""))
+    );
+  const layoutPadraoDe = (tipo) => dados.layouts[paginaCertificado(tipo).retrato ? "RETRATO" : "PAISAGEM"];
+  // O formulário como sai no PDF: com o padrão ligado, o layout dele ("Copiar
+  // layout" copia o que a pessoa vê, não os campos guardados).
+  const rascunhoEfetivo = (tipo) => {
+    const rascunho = rascunhoDe(tipo);
+    const layout = layoutPadraoDe(tipo);
+    return rascunho.usarLayoutPadrao && layout.salvo ? { ...rascunho, ...camposDoLayout(layout) } : rascunho;
+  };
+
   // Categorias criadas depois do carregamento ainda não têm rascunho.
   const rascunhoDe = (tipo) => rascunhos[tipo] ?? formDoModelo(dados.modelos[tipo]);
   const alterado = (tipo) => !iguais(rascunhoDe(tipo), formDoModelo(dados.modelos[tipo]));
@@ -72,6 +120,7 @@ export default function CertificadosPainel({ edicaoId, dadosIniciais }) {
       <div className={styles.abas} role="tablist" aria-label="Seções dos certificados">
         {[
           { chave: "modelos", rotulo: "Modelos" },
+          { chave: "layout", rotulo: "Layout padrão" },
           { chave: "emitidos", rotulo: `Emitidos (${dados.certificados.length})` },
           { chave: "equipe", rotulo: `Equipe do evento (${dados.equipe.length})` },
           { chave: "convidados", rotulo: `Convidados das atividades (${dados.convidados.length})` },
@@ -119,6 +168,7 @@ export default function CertificadosPainel({ edicaoId, dadosIniciais }) {
             alterarForm={(novo) => setRascunhos((atual) => ({ ...atual, [tipoVisivel]: novo }))}
             modeloSalvo={dados.modelos[tipoVisivel]}
             alterado={alterado(tipoVisivel)}
+            layoutPadrao={layoutPadraoDe(tipoVisivel)}
             marcadores={dados.marcadores[tipoVisivel]}
             exemplo={dados.exemplos[tipoVisivel]}
             simulacoes={dados.simulacoes?.[tipoVisivel]}
@@ -126,8 +176,49 @@ export default function CertificadosPainel({ edicaoId, dadosIniciais }) {
             criterioPresenca={dados.criterioPresenca}
             outrosTipos={dados.tipos
               .filter(({ tipo }) => tipo !== tipoVisivel)
-              .map(({ tipo, rotulo }) => ({ tipo, rotulo, form: rascunhoDe(tipo) }))}
+              .map(({ tipo, rotulo }) => ({ tipo, rotulo, form: rascunhoEfetivo(tipo) }))}
             aoSalvar={(modelo) => aoSalvarModelo(tipoVisivel, modelo)}
+          />
+        </>
+      ) : abaAtiva === "layout" ? (
+        <>
+          <p className={styles.textoApoio}>
+            Um fundo, uma área de texto, uma tipografia e um QR code para a edição inteira. Cada modelo escolhe, na aba
+            Modelos, se usa este layout padrão ou o próprio — trocar o fundo aqui atualiza todos os que o usam.
+          </p>
+          <div className={estilos.seletorTipos} role="group" aria-label="Orientação da página">
+            {[
+              { orientacao: "PAISAGEM", rotulo: "A4 paisagem (certificados)" },
+              { orientacao: "RETRATO", rotulo: "A4 retrato (carta de aceite e declaração de monitoria)" },
+            ].map(({ orientacao, rotulo }) => (
+              <button
+                key={orientacao}
+                type="button"
+                aria-pressed={orientacaoAtiva === orientacao}
+                className={`${estilos.opcaoTipo} ${orientacaoAtiva === orientacao ? estilos.opcaoTipoAtiva : ""}`}
+                onClick={() => setOrientacaoAtiva(orientacao)}
+              >
+                {rotulo}
+                {layoutAlterado(orientacao) && (
+                  <span className={estilos.indicadorAlterado} aria-label="(alterações não salvas)">
+                    •
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+          <ModeloCertificadoForm
+            key={orientacaoAtiva}
+            edicaoId={edicaoId}
+            tipo={orientacaoAtiva === "RETRATO" ? "CARTA_ACEITE" : "PARTICIPACAO_EVENTO"}
+            modoLayout
+            form={rascunhosLayout[orientacaoAtiva]}
+            alterarForm={(novo) => setRascunhosLayout((atual) => ({ ...atual, [orientacaoAtiva]: novo }))}
+            modeloSalvo={dados.layouts[orientacaoAtiva]}
+            alterado={layoutAlterado(orientacaoAtiva)}
+            marcadores={dados.marcadores[orientacaoAtiva === "RETRATO" ? "CARTA_ACEITE" : "PARTICIPACAO_EVENTO"]}
+            exemplo={dados.exemplosLayout[orientacaoAtiva].valores}
+            aoSalvar={(layout) => aoSalvarLayout(orientacaoAtiva, layout)}
           />
         </>
       ) : abaAtiva === "emitidos" ? (

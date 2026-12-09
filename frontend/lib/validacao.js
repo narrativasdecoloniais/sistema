@@ -871,6 +871,7 @@ export const modeloCertificadoSchema = (pagina) =>
         .max(2000, "Carga horária grande demais")
         .nullable()
         .optional(),
+      usarLayoutPadrao: z.boolean().optional(),
       versoAtividades: z.boolean().optional(),
       tituloVerso: z.string().trim().max(120, "O título do verso pode ter até 120 caracteres").nullable().optional(),
       margemVersoHorizontal: numeroCertificado(0, 80, "a margem lateral do verso").optional(),

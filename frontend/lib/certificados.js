@@ -148,6 +148,11 @@ export const certificadosAdmin = {
   salvarModelo: (edicaoId, tipo, modelo) => apiClient.put(`${base(edicaoId)}/modelos/${tipo}`, modelo),
   previa: (edicaoId, tipo, modelo) =>
     apiClient.blob(`${base(edicaoId)}/modelos/${tipo}/previa`, { method: "POST", body: modelo }),
+  // Layout padrão da edição por orientação ("PAISAGEM" | "RETRATO"): fundo,
+  // área do texto, tipografia e QR dos modelos que o usam.
+  salvarLayout: (edicaoId, orientacao, layout) => apiClient.put(`${base(edicaoId)}/layout/${orientacao}`, layout),
+  previaLayout: (edicaoId, orientacao, layout) =>
+    apiClient.blob(`${base(edicaoId)}/layout/${orientacao}/previa`, { method: "POST", body: layout }),
   gerar: (edicaoId, tipo) => apiClient.post(`${base(edicaoId)}/modelos/${tipo}/gerar`),
   definirLiberacao: (edicaoId, tipo, liberado) =>
     apiClient.patch(`${base(edicaoId)}/modelos/${tipo}/liberacao`, { liberado }),
