@@ -3,6 +3,10 @@ import { apiClient, salvarBlob } from "./apiClient";
 // Certificados (backend/src/services/certificados.service.js): admin da
 // edição, área do participante e validação pública.
 
+// Quantos certificados cabem num ZIP — espelho de MAX_CERTIFICADOS_ZIP em
+// backend/src/services/certificados.service.js.
+export const MAX_CERTIFICADOS_ZIP = 300;
+
 export const ROTULOS_TIPO_CERTIFICADO = {
   PARTICIPACAO_EVENTO: "Participação no evento",
   PRESENCA_ATIVIDADE: "Presença em atividade",
@@ -166,6 +170,11 @@ export const certificadosAdmin = {
   revogar: (edicaoId, id, motivo) => apiClient.post(`${base(edicaoId)}/${id}/revogar`, { motivo }),
   restaurar: (edicaoId, id) => apiClient.post(`${base(edicaoId)}/${id}/restaurar`),
   revogarEmLote: (edicaoId, ids, motivo) => apiClient.post(`${base(edicaoId)}/revogacao-em-lote`, { ids, motivo }),
+  // ZIP com o PDF de cada certificado selecionado (máx. MAX_CERTIFICADOS_ZIP).
+  baixarZip: async (edicaoId, ids) => {
+    const blob = await apiClient.blob(`${base(edicaoId)}/zip`, { method: "POST", body: { ids } });
+    salvarBlob(blob, "certificados.zip");
+  },
   // { tipos } ou { ids }, + reenviar (inclui quem já recebeu).
   enviarPorEmail: (edicaoId, dados) => apiClient.post(`${base(edicaoId)}/envio-email`, dados),
   retomarEnvioEmail: (edicaoId) => apiClient.post(`${base(edicaoId)}/envio-email/retomar`),

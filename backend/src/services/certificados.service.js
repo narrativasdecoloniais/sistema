@@ -3,6 +3,7 @@ const sharp = require("sharp");
 const prisma = require("../config/prisma");
 const env = require("../config/env");
 const { slotDe, separarSlot } = require("../utils/slotCertificado");
+const archiver = require("archiver");
 const ErroHttp = require("../utils/erroHttp");
 const storageService = require("./storage.service");
 const sanitizarTextoCertificado = require("../utils/sanitizarTextoCertificado");
@@ -1367,6 +1368,67 @@ async function pdfAdmin(edicaoId, id, tipos) {
   return montarPdf(certificado, await modeloDoTipo(edicaoId, slotDe(certificado.tipo, certificado.categoriaId)));
 }
 
+// Até quantos PDFs vão num ZIP só (cada um é gerado na hora, em sequência).
+const MAX_CERTIFICADOS_ZIP = 300;
+
+const paraNomeDeArquivo = (texto) =>
+  String(texto || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^A-Za-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60);
+
+// ZIP com o PDF de cada certificado selecionado (inclusive revogado ou não
+// liberado, como pdfAdmin), escrito direto na resposta — os PDFs são gerados
+// um a um e saem conforme ficam prontos, sem juntar tudo em memória. Valida
+// antes de escrever qualquer coisa; depois dos cabeçalhos, uma falha derruba a
+// conexão (o ZIP incompleto não abre, em vez de parecer completo).
+async function zipAdmin(edicaoId, ids, res, tipos = TIPOS_TELA_CERTIFICADOS) {
+  if (ids.length > MAX_CERTIFICADOS_ZIP) {
+    throw new ErroHttp(400, `Selecione no máximo ${MAX_CERTIFICADOS_ZIP} certificados por ZIP.`);
+  }
+  const certificados = await prisma.certificado.findMany({
+    where: { edicaoId, id: { in: ids }, tipo: { in: tipos } },
+    include: { categoria: { select: { nome: true } } },
+    orderBy: { emitidoEm: "asc" },
+  });
+  if (certificados.length === 0) throw new ErroHttp(404, "Certificados não encontrados.");
+
+  res.set({
+    "Content-Type": "application/zip",
+    "Content-Disposition": 'attachment; filename="certificados.zip"',
+    "Cache-Control": "no-store",
+  });
+  const arquivo = archiver("zip", { store: true });
+  arquivo.pipe(res);
+
+  try {
+    const modelos = new Map();
+    const usados = new Set();
+    for (const certificado of certificados) {
+      const slot = slotDe(certificado.tipo, certificado.categoriaId);
+      if (!modelos.has(slot)) modelos.set(slot, await modeloDoTipo(edicaoId, slot));
+      const { buffer } = await montarPdf(certificado, modelos.get(slot));
+      const base = [paraNomeDeArquivo(certificado.dados?.nome), paraNomeDeArquivo(rotuloDe(certificado))]
+        .filter(Boolean)
+        .join("_");
+      let nome = `${base || "certificado"}.pdf`;
+      // Mesma pessoa e tipo em duas atividades: o código desempata.
+      if (usados.has(nome)) nome = `${base || "certificado"}_${certificado.codigo}.pdf`;
+      usados.add(nome);
+      const gravada = new Promise((resolve) => arquivo.once("entry", resolve));
+      arquivo.append(buffer, { name: nome });
+      await gravada;
+    }
+    await arquivo.finalize();
+  } catch (erro) {
+    console.error("[certificados] Falha ao montar o ZIP:", erro);
+    arquivo.abort();
+    res.destroy(erro);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Participante
 // ---------------------------------------------------------------------------
@@ -2249,6 +2311,7 @@ module.exports = {
   pdfPublico,
   salvarLayout,
   previaLayout,
+  zipAdmin,
   criarCategoria,
   renomearCategoria,
   excluirCategoria,

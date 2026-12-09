@@ -28,6 +28,7 @@ router.patch("/convidados/:id", certificadosController.atualizarConvidado);
 router.post("/convidados/:id/sugestao", certificadosController.decidirSugestaoConvidado);
 router.post("/envio-email", certificadosController.enviarPorEmail);
 router.post("/envio-email/retomar", certificadosController.retomarEnvioEmail);
+router.post("/zip", certificadosController.baixarZip);
 router.post("/revogacao-em-lote", certificadosController.revogarEmLote);
 router.post("/:id/revogar", certificadosController.revogar);
 router.post("/:id/restaurar", certificadosController.restaurar);

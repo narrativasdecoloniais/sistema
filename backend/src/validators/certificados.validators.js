@@ -168,6 +168,11 @@ const revogacaoEmLoteSchema = z.object({
   motivo: motivoSchema,
 });
 
+// ZIP dos certificados selecionados (o limite por ZIP é conferido no serviço).
+const zipSchema = z.object({
+  ids: z.array(z.string().uuid()).min(1, "Selecione ao menos um certificado").max(5000),
+});
+
 const emailOpcionalSchema = z
   .union([z.literal(""), z.string().trim().toLowerCase().email("Informe um e-mail válido")])
   .nullable()
@@ -246,4 +251,5 @@ module.exports = {
   inclusaoManualSchema,
   revogacaoSchema,
   revogacaoEmLoteSchema,
+  zipSchema,
 };

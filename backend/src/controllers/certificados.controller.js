@@ -12,6 +12,7 @@ const {
   inclusaoManualSchema,
   revogacaoSchema,
   revogacaoEmLoteSchema,
+  zipSchema,
   membroEquipeSchema,
   importacaoEquipeSchema,
   convidadoSchema,
@@ -150,6 +151,11 @@ const revogarEmLote = asyncHandler(async (req, res) => {
   return res.json({ mensagem: `${total} ${total === 1 ? "certificado revogado" : "certificados revogados"}.` });
 });
 
+const baixarZip = asyncHandler(async (req, res) => {
+  const { ids } = zipSchema.parse(req.body);
+  await certificadosService.zipAdmin(req.params.edicaoId, ids, res);
+});
+
 const pdf = asyncHandler(async (req, res) => {
   return enviarPdf(res, await certificadosService.pdfAdmin(req.params.edicaoId, req.params.id));
 });
@@ -262,5 +268,6 @@ module.exports = {
   revogar,
   restaurar,
   revogarEmLote,
+  baixarZip,
   pdf,
 };

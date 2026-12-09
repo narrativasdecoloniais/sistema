@@ -14,7 +14,7 @@ import BotaoExportarTabela, { BotaoAcaoTabela } from "./BotaoExportarTabela";
 import useTabela from "./useTabela";
 import useSelecaoLinhas from "./useSelecaoLinhas";
 import { useToast } from "./ToastProvider";
-import { ROTULOS_TIPO_CERTIFICADO, certificadosAdmin } from "@/lib/certificados";
+import { MAX_CERTIFICADOS_ZIP, ROTULOS_TIPO_CERTIFICADO, certificadosAdmin } from "@/lib/certificados";
 import styles from "./AvaliacaoSubmissoesPainel.module.scss";
 import estilos from "./CertificadosPainel.module.scss";
 
@@ -176,6 +176,7 @@ export default function CertificadosEmitidosAba({ edicaoId, dados, recarregar })
   const rotulos = useMemo(() => Object.fromEntries(dados.tipos.map((t) => [t.tipo, t.rotulo])), [dados.tipos]);
   const COLUNAS = useMemo(() => montarColunas(rotulos), [rotulos]);
   const tabela = useTabela(dados.certificados, COLUNAS);
+  const [baixandoZip, setBaixandoZip] = useState(false);
   const selecao = useSelecaoLinhas(tabela);
   const [confirmacao, setConfirmacao] = useState(null);
   const [processando, setProcessando] = useState(false);
@@ -239,6 +240,23 @@ export default function CertificadosEmitidosAba({ edicaoId, dados, recarregar })
       notificar(erro.message, "erro");
     } finally {
       setRetomando(false);
+    }
+  }
+
+  async function baixarZip() {
+    const ids = idsSelecionadosVisiveis();
+    if (ids.length > MAX_CERTIFICADOS_ZIP) {
+      notificar(`Selecione no máximo ${MAX_CERTIFICADOS_ZIP} certificados por ZIP.`, "erro");
+      return;
+    }
+    setBaixandoZip(true);
+    try {
+      await certificadosAdmin.baixarZip(edicaoId, ids);
+      notificar(`ZIP com ${ids.length} ${ids.length === 1 ? "certificado baixado" : "certificados baixados"}.`);
+    } catch (erro) {
+      notificar(erro.message, "erro");
+    } finally {
+      setBaixandoZip(false);
     }
   }
 
@@ -528,6 +546,12 @@ export default function CertificadosEmitidosAba({ edicaoId, dados, recarregar })
       ) : (
         <div className={styles.tabelaWrapper}>
           <BotaoExportarTabela tabela={tabela} nomeArquivo="certificados" nomeAba="Certificados">
+            {selecao.quantidade > 0 && (
+              <BotaoAcaoTabela onClick={baixarZip} disabled={baixandoZip}>
+                <Download size={16} strokeWidth={1.5} aria-hidden="true" />
+                {baixandoZip ? "Gerando ZIP…" : `Baixar ZIP (${selecao.quantidade})`}
+              </BotaoAcaoTabela>
+            )}
             {selecao.quantidade > 0 && (
               <BotaoAcaoTabela onClick={() => setEnvioEmail({ ids: idsSelecionadosVisiveis() })}>
                 <Mail size={16} strokeWidth={1.5} aria-hidden="true" />
